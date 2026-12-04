@@ -1,0 +1,1123 @@
+// The Albayraq quoting agent.
+//
+// Goal → plan → search & compare (Tool 1) → check & design (engine) →
+// STOP for the owner's approval → export (Tool 2, only after approval).
+//
+// Every decision is written to a trace so the shop owner (and the judges) can
+// see what the agent decided, based on what, and which tool returned what.
+
+import { buildGuide, mergeProfile, profileFromText, EMPTY_PROFILE, type BuildGuide, type BuilderProfile, type Mode } from './buildguide.ts';
+import crypto from 'node:crypto';
+import { catalogForRole, planParts, round, upgradeOrderFor } from '../src/lib/planner.ts';
+import {
+  PART_CATALOG,
+  ROBOT_BLUEPRINTS,
+  budgetTierForJod,
+  budgetTierMeta,
+  robotBlueprint,
+  type CatalogPart,
+} from '../src/lib/robotics.ts';
+import type { OwnedPart, RobotType, StoreName } from '../src/types.ts';
+import { robotLabel, roleLabel } from '../src/lib/labels.ts';
+import { generateCode, type CodeFile } from './codegen.ts';
+import { buildToolchain } from './libraries.ts';
+import { designMechanical, type MechanicalDesign } from './mechanical.ts';
+import { buildWiring, runChecks, type Check, type QuoteItem, type Wiring } from './engine.ts';
+import { wiringGuide, type NumberedWire, type WiringStep } from './wiringview.ts';
+import { DEFAULT_AGENT_STORES, LIVE_STORES, pickOffer, searchPart } from './stores.ts';
+import { understandRequest, type Understanding } from './understand.ts';
+
+export type RunStatus = 'needs_input' | 'awaiting_approval' | 'approved' | 'rejected';
+
+export interface TraceStep {
+  step: 'understand' | 'plan' | 'search' | 'check' | 'fix' | 'approval' | 'export' | 'edit';
+  title_en: string;
+  title_ar: string;
+  decided_en: string;
+  decided_ar: string;
+  based_on: string;
+  tool: string | null;
+  output: string;
+  ms: number;
+  at: string;
+}
+
+export interface AgentRun {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  status: RunStatus;
+  engine: 'gemini+rules' | 'rules';
+  messages: Array<{ from: 'owner' | 'agent'; text: string; text_en?: string; at: string }>;
+  request: string;
+  understanding: Understanding;
+  question_ar: string | null;
+  question_en: string | null;
+  robot_type: RobotType | null;
+  robot_label: string | null;
+  robot_name: string;
+  budget_jod: number | null;
+  budget_tier: string | null;
+  stores: StoreName[];
+  subsystems: Array<{ role: string; quantity: number; budget_share_jod: number }>;
+  items: QuoteItem[];
+  removed: QuoteItem[];
+  alternatives: Record<string, Array<{ model: string; name: string; tier: string; catalog_price_jod: number }>>;
+  checks: Check[];
+  totals: { parts_jod: number; budget_jod: number; headroom_jod: number; live_priced: number; estimated: number; owned: number };
+  wiring: Wiring | null;
+  wiring_guide: { wires: NumberedWire[]; steps: WiringStep[] } | null;
+  code: CodeFile | null;
+  mechanical: {
+    family: MechanicalDesign['family'];
+    plate: MechanicalDesign['plate'];
+    ground_clearance_mm: number;
+    printed: Array<{ name: string; name_ar: string; volume_cm3: number }>;
+    print: MechanicalDesign['print'];
+    notes_en: string[];
+    notes_ar: string[];
+  } | null;
+  trace: TraceStep[];
+  summary_ar: string;
+  summary_en: string;
+  approval: { decision: 'approved' | 'rejected'; at: string; note: string } | null;
+  /** shop: the owner quotes a customer. maker: someone building it themselves. */
+  mode: Mode;
+  profile: BuilderProfile;
+  shop: ShopInfo | null;
+  build_guide: BuildGuide | null;
+}
+
+export interface ShopInfo {
+  shop_name: string;
+  shop_phone: string;
+  customer_name: string;
+  labor_jod: number;
+  margin_pct: number;
+  valid_days: number;
+}
+
+export function customerQuote(run: AgentRun) {
+  const parts = run.totals.parts_jod;
+  const margin = Math.round(parts * ((run.shop?.margin_pct ?? 0) / 100) * 100) / 100;
+  const labor = Math.round((run.shop?.labor_jod ?? 0) * 100) / 100;
+  return { parts_jod: parts, margin_jod: margin, labor_jod: labor, total_jod: Math.round((parts + margin + labor) * 100) / 100 };
+}
+
+function cleanShop(input: Partial<ShopInfo> | null | undefined, base: ShopInfo | null): ShopInfo | null {
+  if (!input && !base) return null;
+  const num = (v: unknown, d: number, max: number) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? Math.min(n, max) : d;
+  };
+  const str = (v: unknown, d: string, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : d);
+  const b = base ?? { shop_name: '', shop_phone: '', customer_name: '', labor_jod: 0, margin_pct: 0, valid_days: 7 };
+  return {
+    shop_name: str(input?.shop_name, b.shop_name, 80),
+    shop_phone: str(input?.shop_phone, b.shop_phone, 20).replace(/[^\d+]/g, ''),
+    customer_name: str(input?.customer_name, b.customer_name, 80),
+    labor_jod: num(input?.labor_jod, b.labor_jod, 1000),
+    margin_pct: num(input?.margin_pct, b.margin_pct, 200),
+    valid_days: Math.round(num(input?.valid_days, b.valid_days, 90)) || 7,
+  };
+}
+
+const runs = new Map<string, AgentRun>();
+const designs = new Map<string, MechanicalDesign>();
+
+export function getDesign(id: string): MechanicalDesign | undefined {
+  return designs.get(id);
+}
+const MAX_RUNS = 200;
+
+export function getRun(id: string): AgentRun | undefined {
+  return runs.get(id);
+}
+
+export function listRuns(): AgentRun[] {
+  return [...runs.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+function saveRun(run: AgentRun) {
+  run.updated_at = new Date().toISOString();
+  runs.set(run.id, run);
+  if (runs.size > MAX_RUNS) {
+    const oldest = listRuns().at(-1);
+    if (oldest) {
+      runs.delete(oldest.id);
+      designs.delete(oldest.id);
+    }
+  }
+}
+
+// Live listeners: the API streams each step to the browser as it happens.
+const listeners = new Map<string, (s: TraceStep) => void>();
+
+function step(run: AgentRun, s: Omit<TraceStep, 'at' | 'ms'>, started: number) {
+  const entry = { ...s, ms: Date.now() - started, at: new Date().toISOString() };
+  run.trace.push(entry);
+  try {
+    listeners.get(run.id)?.(entry);
+  } catch {
+    // a closed stream must never break the agent
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Optional LLM understanding (Gemini). The rules engine always runs; Gemini
+// only fills gaps when the rules could not classify the request.
+// ---------------------------------------------------------------------------
+
+function geminiKey(): string | null {
+  const key = process.env.GEMINI_API_KEY;
+  return key && key !== 'MY_GEMINI_API_KEY' && key.trim().length >= 10 ? key : null;
+}
+
+// Preferred model first; Google retires model names for new accounts, so the
+// agent walks this list once and remembers the first one that answers.
+const MODEL_CANDIDATES = [
+  ...(process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : []),
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash',
+  'gemini-2.5-flash',
+];
+let activeModel: string | null = null;
+export let LLM_MODEL = MODEL_CANDIDATES[0];
+
+/** Generation config that suits the model family (Gemini 3 has no thinking budget). */
+function modelConfig(model: string): Record<string, unknown> {
+  return model.startsWith('gemini-2.5') ? { thinkingConfig: { thinkingBudget: 0 } } : {};
+}
+
+const modelGone = (msg: string) => /no longer available|not found|is not supported|404/i.test(msg);
+
+/**
+ * Google keys come as "AIza…" (Gemini API) or "AQ.…". AI Studio now issues
+ * "AQ." keys for the Gemini API too, while Vertex AI express keys share the
+ * prefix. Try the Gemini API first, then Vertex, and remember what worked.
+ */
+let keyMode: 'gemini' | 'vertex' | null = null;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function geminiClient(GoogleGenAI: any, key: string, mode: 'gemini' | 'vertex' = keyMode ?? 'gemini') {
+  return mode === 'vertex' ? new GoogleGenAI({ vertexai: true, apiKey: key }) : new GoogleGenAI({ apiKey: key });
+}
+
+/** Run a Gemini call across key routes and models until one answers. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function withGemini<T>(key: string, fn: (ai: any, model: string) => Promise<T>): Promise<T> {
+  const { GoogleGenAI } = await import('@google/genai');
+  const modes: Array<'gemini' | 'vertex'> = keyMode ? [keyMode] : key.startsWith('AQ.') ? ['gemini', 'vertex'] : ['gemini'];
+  const models = activeModel ? [activeModel] : MODEL_CANDIDATES;
+  const errors: string[] = [];
+  for (const mode of modes) {
+    const ai = geminiClient(GoogleGenAI, key, mode);
+    for (const model of models) {
+      try {
+        const result = await fn(ai, model);
+        keyMode = mode;
+        activeModel = model;
+        LLM_MODEL = model;
+        return result;
+      } catch (err) {
+        const msg = (err instanceof Error ? err.message : String(err)).slice(0, 220);
+        errors.push(`[${mode} ${model}] ${msg}`);
+        if (!modelGone(msg)) break; // auth/billing problems: other models won't help on this route
+      }
+    }
+  }
+  throw new Error(errors.join(' || '));
+}
+
+let lastLlmError: string | null = null;
+
+/** Diagnostic: how the rules and the LLM each read a request (no run is created). */
+export async function intakePreview(text: string) {
+  const started = Date.now();
+  const rules = understandRequest(text);
+  const llm = await geminiUnderstand(text);
+  return {
+    rules: { robot_type: rules.robot_type, budget_jod: rules.budget_jod, extra_roles: rules.extra_roles, out_of_scope: rules.out_of_scope, missing: rules.missing },
+    llm,
+    model: llm ? activeModel : null,
+    llm_error: llm ? null : lastLlmError,
+    ms: Date.now() - started,
+  };
+}
+
+/** Diagnostic: one tiny call to the LLM, reporting success without exposing the key. */
+export async function llmHealth(): Promise<{ configured: boolean; key_kind: string | null; model: string; ok: boolean; ms: number; error: string | null; last_error: string | null }> {
+  const key = geminiKey();
+  const kind = key ? (key.startsWith('AQ.') ? 'AQ-key' : 'AIza-key') : null;
+  if (!key) return { configured: false, key_kind: null, model: LLM_MODEL, ok: false, ms: 0, error: 'GEMINI_API_KEY not set', last_error: lastLlmError };
+  const started = Date.now();
+  try {
+    const r = await withGemini<{ text?: string }>(key, (ai, model) => ai.models.generateContent({ model, contents: 'Reply with the single word: ok', config: { temperature: 0, ...modelConfig(model) } }));
+    const text = String(r?.text ?? '').trim().toLowerCase();
+    return { configured: true, key_kind: `${kind} via ${keyMode ?? '?'}`, model: activeModel ?? LLM_MODEL, ok: text.includes('ok'), ms: Date.now() - started, error: text.includes('ok') ? null : `unexpected reply: ${text.slice(0, 60)}`, last_error: lastLlmError };
+  } catch (err) {
+    return { configured: true, key_kind: kind, model: LLM_MODEL, ok: false, ms: Date.now() - started, error: (err instanceof Error ? err.message : String(err)).slice(0, 1500), last_error: lastLlmError };
+  }
+}
+const EXTRA_ROLE_OPTIONS = ['pump', 'servo', 'camera', 'gripper', 'flame_sensor', 'distance_sensor', 'line_sensor', 'imu', 'telemetry', 'encoders'];
+
+interface LlmIntake {
+  in_scope: boolean;
+  robot_type: RobotType | null;
+  budget_jod: number | null;
+  extra_roles: string[];
+  bluetooth: boolean;
+  reasoning: string;
+}
+
+/**
+ * LLM intake (Gemini). Reads any request, including ones the rules have never
+ * seen, and maps it to the closest archetype plus extra subsystems. The
+ * deterministic engine still does every number, price and check.
+ */
+async function geminiUnderstand(text: string): Promise<LlmIntake | null> {
+  const key = geminiKey();
+  if (!key) return null;
+  try {
+    // Loaded lazily so the agent (and its tests) run without the SDK or a key.
+    const { Type } = await import('@google/genai');
+    const types = ROBOT_BLUEPRINTS.map((b) => `${b.value} (${b.label})`);
+    const prompt = `You are the intake step of a quoting agent used by electronics shops in Jordan.
+A robotics shop owner (typing a customer's request) or a hobbyist/student/parent typed a robot request, often in Jordanian Arabic. Decide:
+- in_scope: true if the customer wants a robot or a moving/automated electronics project; false for unrelated products (laptops, phones, furniture...).
+- robot_type: the closest archetype from this list, or "custom" for a general two-wheel mobile robot: ${types.join(', ')}.
+- budget_jod: the maximum budget in Jordanian dinars (1 USD = 0.709 JOD), or 0 if no budget is stated. Never invent a budget.
+- extra_roles: subsystems the request needs beyond the archetype, chosen only from: ${EXTRA_ROLE_OPTIONS.join(', ')}.
+- bluetooth: true if it must be controlled from a phone.
+- reasoning: one short English sentence explaining the mapping.
+Examples: "بدي روبوت متبع خط بأقل من 60 دينار" -> line_follower, 60. "بدي سيارة بتتحكم فيها من التلفون، ميزانيتي 40" -> rc_car, 40, bluetooth. "روبوت بيبعد عن الحيطان لمشروع تخرج" -> obstacle_avoider, 0. "robot that waters plants, 70 JD" -> custom, 70, extra_roles [pump].
+Request: """${text.slice(0, 800)}"""`;
+    const response = await Promise.race([
+      withGemini<{ text?: string }>(key, (ai, model) => ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: {
+          temperature: 0,
+          // Intake is a classification task: minimal thinking, lower cost and latency.
+          ...modelConfig(model),
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              in_scope: { type: Type.BOOLEAN },
+              robot_type: { type: Type.STRING, enum: ROBOT_BLUEPRINTS.map((b) => b.value) },
+              budget_jod: { type: Type.NUMBER },
+              extra_roles: { type: Type.ARRAY, items: { type: Type.STRING, enum: EXTRA_ROLE_OPTIONS } },
+              bluetooth: { type: Type.BOOLEAN },
+              reasoning: { type: Type.STRING },
+            },
+            required: ['in_scope', 'robot_type', 'budget_jod', 'extra_roles', 'bluetooth', 'reasoning'],
+          },
+        },
+      })),
+      new Promise<null>((_, reject) => setTimeout(() => reject(new Error('timeout')), 12000)),
+    ]);
+    if (!response || !('text' in response) || !response.text) return null;
+    const parsed = JSON.parse(response.text) as Record<string, unknown>;
+    const type = String(parsed.robot_type ?? '');
+    return {
+      in_scope: parsed.in_scope !== false,
+      robot_type: ROBOT_BLUEPRINTS.some((b) => b.value === type) ? (type as RobotType) : null,
+      budget_jod: Number(parsed.budget_jod) > 0 ? Math.round(Number(parsed.budget_jod)) : null,
+      extra_roles: Array.isArray(parsed.extra_roles) ? (parsed.extra_roles as string[]).filter((r) => EXTRA_ROLE_OPTIONS.includes(r)) : [],
+      bluetooth: Boolean(parsed.bluetooth),
+      reasoning: String(parsed.reasoning ?? '').slice(0, 300),
+    };
+  } catch (err) {
+    lastLlmError = (err instanceof Error ? err.message : String(err)).slice(0, 300);
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function catalogPart(model: string): CatalogPart | undefined {
+  for (const list of Object.values(PART_CATALOG)) {
+    const found = list.find((p) => p.model === model);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+function itemFromCatalog(part: CatalogPart, role: string, quantity: number): QuoteItem {
+  return {
+    id: crypto.randomUUID(),
+    role,
+    category: part.category,
+    catalog_key: part.key,
+    name: part.name,
+    model: part.model,
+    manufacturer: part.manufacturer,
+    quantity,
+    purchase_quantity: quantity,
+    owned: false,
+    tier: part.tier,
+    specs: part.specs,
+    notes: part.notes,
+    unit_jod: part.priceJod,
+    line_jod: round(part.priceJod * quantity, 2),
+    offer: null,
+    offers: [],
+    price_source: 'estimate',
+  };
+}
+
+function recomputeTotals(run: AgentRun) {
+  for (const item of run.items) {
+    item.line_jod = round(item.unit_jod * item.purchase_quantity, 2);
+  }
+  const parts = round(run.items.reduce((s, i) => s + i.line_jod, 0), 2);
+  run.totals = {
+    parts_jod: parts,
+    budget_jod: run.budget_jod ?? 0,
+    headroom_jod: round((run.budget_jod ?? 0) - parts, 2),
+    live_priced: run.items.filter((i) => i.price_source === 'live').length,
+    estimated: run.items.filter((i) => i.price_source === 'estimate').length,
+    owned: run.items.filter((i) => i.owned).length,
+  };
+}
+
+async function priceItem(item: QuoteItem, stores: StoreName[]) {
+  if (item.owned || item.purchase_quantity === 0) {
+    item.unit_jod = 0;
+    item.price_source = 'owned';
+    item.offer = null;
+    item.offers = [];
+    return { live: 0, errors: [] as string[] };
+  }
+  const part = catalogPart(item.model);
+  const result = await searchPart(
+    { name: item.name, model: item.model, manufacturer: item.manufacturer, priceJod: part?.priceJod ?? item.unit_jod },
+    stores,
+  );
+  item.offers = result.offers.slice().sort((a, b) => Number(a.price_jod) - Number(b.price_jod));
+  item.offer = pickOffer(result.offers);
+  item.unit_jod = item.offer ? Number(item.offer.price_jod) : part?.priceJod ?? item.unit_jod;
+  item.price_source = item.offer && !item.offer.is_estimate ? 'live' : 'estimate';
+  return { live: result.live_hits, errors: result.errors };
+}
+
+async function mapLimit<T, R>(list: T[], limit: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(list.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, list.length) }, async () => {
+    while (next < list.length) {
+      const idx = next++;
+      out[idx] = await fn(list[idx]);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
+function alternativesFor(robotType: RobotType, items: QuoteItem[]) {
+  const alts: AgentRun['alternatives'] = {};
+  for (const item of items) {
+    const list = PART_CATALOG[item.role] ?? [];
+    alts[item.role] = list
+      .filter((p) => p.model !== item.model)
+      .slice(0, 6)
+      .map((p) => ({ model: p.model, name: p.name, tier: p.tier, catalog_price_jod: p.priceJod }));
+  }
+  void robotType;
+  return alts;
+}
+
+/** When the quote is over budget, find the smallest move to a global store that closes the gap. */
+function suggestBudgetEscape(run: AgentRun) {
+  const check = run.checks.find((c) => c.id === 'budget');
+  if (!check || check.status !== 'fail' || !run.budget_jod) return;
+  const over = round(run.totals.parts_jod - run.budget_jod, 2);
+  const options = run.items
+    .filter((i) => !i.owned && i.offer)
+    .map((i) => {
+      const cheapest = i.offers.slice().sort((a, b) => Number(a.price_jod) - Number(b.price_jod))[0];
+      const saves = round((i.unit_jod - Number(cheapest?.price_jod ?? i.unit_jod)) * i.purchase_quantity, 2);
+      return { item: i, offer: cheapest, saves };
+    })
+    .filter((o) => o.offer && o.saves > 0)
+    .sort((a, b) => a.saves - b.saves);
+  const enough = options.find((o) => o.saves >= over) ?? options.at(-1);
+  if (!enough) return;
+  check.detail_en += ` Over by ${over.toFixed(2)} JD. Option: buy ${enough.item.name} from ${enough.offer.label} (saves ${enough.saves.toFixed(2)} JD, imported: expect 2–4 weeks).`;
+  check.detail_ar += ` الزيادة ${over.toFixed(2)} دينار. خيار: اشتري ${enough.item.name} من ${enough.offer.label} (بيوفر ${enough.saves.toFixed(2)} دينار، استيراد: 2–4 أسابيع تقريباً).`;
+  check.fix = { action: 'use_store', role: enough.item.role, store: enough.offer.store, saves_jod: enough.saves, auto: false };
+}
+
+function summarize(run: AgentRun) {
+  suggestBudgetEscape(run);
+  const fails = run.checks.filter((c) => c.status === 'fail');
+  const warns = run.checks.filter((c) => c.status === 'warn');
+  const over = run.totals.parts_jod > (run.budget_jod ?? 0);
+  run.summary_ar = `${robotLabel(run.robot_type, 'ar')}: ${run.items.length} قطعة بمجموع ${run.totals.parts_jod.toFixed(2)} دينار من ميزانية ${run.budget_jod} دينار${over ? ' — أعلى من الميزانية' : ''}. ${run.totals.live_priced ? `${run.totals.live_priced} أسعار مباشرة من المتاجر و${run.totals.estimated} تقديرية.` : 'الأسعار تقديرية على مستوى المتاجر المحلية، مع رابط لكل قطعة.'} الفحوصات: ${run.checks.length - fails.length - warns.length} ناجحة، ${warns.length} تنبيه، ${fails.length} فشل. ${run.mode === 'maker' ? 'راجع القائمة واعتمدها قبل ما تنزّل الملفات.' : 'بانتظار موافقة صاحب المحل قبل أي تصدير.'}`;
+  run.summary_en = `${run.robot_label}: ${run.items.length} parts, ${run.totals.parts_jod.toFixed(2)} JD of a ${run.budget_jod} JD budget${over ? ' (over budget)' : ''}. ${run.totals.live_priced ? `${run.totals.live_priced} live prices, ${run.totals.estimated} estimates.` : 'Prices are local-store estimates, with a link for each part.'} Checks: ${run.checks.length - fails.length - warns.length} pass, ${warns.length} warnings, ${fails.length} failures. ${run.mode === 'maker' ? 'Review the list and approve it before downloading the files.' : "Waiting for the owner's approval before any export."}`;
+}
+
+// ---------------------------------------------------------------------------
+// Check → fix loop
+// ---------------------------------------------------------------------------
+
+const FIX_PRIORITY = ['battery', 'regulator', 'controller', 'drive_motor', 'motor_driver'];
+
+async function checkAndFix(run: AgentRun) {
+  for (let round_ = 0; round_ < 8; round_ += 1) {
+    const started = Date.now();
+    recomputeTotals(run);
+    run.checks = runChecks(run.items, run.budget_jod ?? 0, run.totals.parts_jod);
+    // Fix one thing at a time, power first: a new battery can make a driver or
+    // regulator failure disappear, so re-check before changing anything else.
+    const prio = (c: Check) => {
+      const i = FIX_PRIORITY.indexOf(c.fix?.role ?? '');
+      return i === -1 ? FIX_PRIORITY.length : i;
+    };
+    const applicable = (c: Check) => {
+      const target = run.items.find((i) => i.role === c.fix?.role);
+      if (!target) return false;
+      return !(c.fix?.action === 'swap' && c.fix.to_model === target.model);
+    };
+    const autoFixes = run.checks
+      .filter((c) => c.fix?.auto && c.status !== 'pass' && applicable(c))
+      .sort((x, y) => Number(y.status === 'fail') - Number(x.status === 'fail') || prio(x) - prio(y))
+      .slice(0, 1);
+    const fails = run.checks.filter((c) => c.status === 'fail');
+    step(run, {
+      step: 'check',
+      title_en: round_ === 0 ? 'Compatibility checks' : `Re-check after fixes (round ${round_ + 1})`,
+      title_ar: round_ === 0 ? 'فحص التوافق' : `إعادة الفحص بعد التعديل (جولة ${round_ + 1})`,
+      decided_en: fails.length ? `${fails.length} failing check(s); ${autoFixes.length} can be fixed automatically.` : 'All hard checks pass.',
+      decided_ar: fails.length ? `${fails.length} فحص فاشل، و${autoFixes.length} بقدر أصلحهم تلقائياً.` : 'كل الفحوصات الأساسية ناجحة.',
+      based_on: 'Voltage ranges, running/stall current, logic levels, pin count, regulator dropout, budget',
+      tool: 'Compatibility engine',
+      output: run.checks.map((c) => `${c.status.toUpperCase()} ${c.id}`).join(', '),
+    }, started);
+    if (!autoFixes.length) break;
+
+    let applied = 0;
+    for (const check of autoFixes) {
+      const fix = check.fix!;
+      const fixStarted = Date.now();
+      const target = run.items.find((i) => i.role === fix.role);
+      if (!target) continue;
+      if (fix.action === 'remove') {
+        run.items = run.items.filter((i) => i !== target);
+        run.removed.push(target);
+        applied += 1;
+        step(run, {
+          step: 'fix',
+          title_en: `Removed ${target.name}`,
+          title_ar: `شلت ${target.name}`,
+          decided_en: check.detail_en,
+          decided_ar: check.detail_ar,
+          based_on: check.title_en,
+          tool: null,
+          output: `-${target.line_jod.toFixed(2)} JD`,
+        }, fixStarted);
+      } else if (fix.action === 'quantity' && fix.quantity) {
+        target.quantity = fix.quantity;
+        target.purchase_quantity = target.owned ? 0 : fix.quantity;
+        applied += 1;
+        step(run, {
+          step: 'fix',
+          title_en: `${target.name} × ${fix.quantity}`,
+          title_ar: `${target.name} × ${fix.quantity}`,
+          decided_en: check.detail_en,
+          decided_ar: check.detail_ar,
+          based_on: check.title_en,
+          tool: null,
+          output: `quantity → ${fix.quantity}`,
+        }, fixStarted);
+      } else if (fix.action === 'swap' && fix.to_model && fix.to_model !== target.model) {
+        const part = catalogPart(fix.to_model);
+        if (!part) continue;
+        const replacement = itemFromCatalog(part, target.role, target.quantity);
+        replacement.added_by_agent = `Swapped in for ${target.name}: ${check.title_en}`;
+        replacement.locked = true;
+        const searched = await priceItem(replacement, run.stores);
+        run.items = run.items.map((i) => (i === target ? replacement : i));
+        run.removed.push(target);
+        applied += 1;
+        step(run, {
+          step: 'fix',
+          title_en: `Swapped ${target.name} → ${part.name}`,
+          title_ar: `بدّلت ${target.name} ← ${part.name}`,
+          decided_en: check.detail_en,
+          decided_ar: check.detail_ar,
+          based_on: check.title_en,
+          tool: 'Store & spec search',
+          output: `${replacement.unit_jod.toFixed(2)} JD (${replacement.price_source}${searched.live ? `, ${searched.live} live store(s)` : ''})`,
+        }, fixStarted);
+      }
+    }
+    if (!applied) break;
+  }
+  recomputeTotals(run);
+  run.checks = runChecks(run.items, run.budget_jod ?? 0, run.totals.parts_jod);
+}
+
+async function fitBudget(run: AgentRun, robotType: RobotType) {
+  const budget = run.budget_jod ?? 0;
+  recomputeTotals(run);
+  if (run.totals.parts_jod <= budget) return;
+  const started = Date.now();
+  const startTotal = run.totals.parts_jod;
+  const order = upgradeOrderFor(robotType);
+  const criticality = (role: string) => {
+    const idx = order.indexOf(role);
+    return idx === -1 ? 100 : idx;
+  };
+  const swaps: string[] = [];
+  for (let guard = 0; guard < 10 && run.totals.parts_jod > budget; guard += 1) {
+    const candidates = run.items
+      .filter((i) => !i.owned && i.purchase_quantity > 0 && !i.locked)
+      .sort((a, b) => criticality(b.role) - criticality(a.role) || b.line_jod - a.line_jod);
+    let swapped = false;
+    for (const item of candidates) {
+      const current = catalogPart(item.model);
+      if (!current) continue;
+      const cheaper = catalogForRole(robotType, item.role)
+        .filter((p) => p.priceJod < current.priceJod)
+        .sort((a, b) => b.priceJod - a.priceJod)[0];
+      if (!cheaper) continue;
+      const replacement = itemFromCatalog(cheaper, item.role, item.quantity);
+      replacement.purchase_quantity = item.purchase_quantity;
+      await priceItem(replacement, run.stores);
+      if (replacement.unit_jod >= item.unit_jod) continue;
+      // Never trade a compatibility failure for money.
+      const hardFails = (list: QuoteItem[]) => {
+        const total = list.reduce((s, i) => s + i.unit_jod * i.purchase_quantity, 0);
+        return runChecks(list, budget, total).filter((c) => c.status === 'fail' && c.id !== 'budget').length;
+      };
+      const trial = run.items.map((i) => (i === item ? replacement : i));
+      if (hardFails(trial) > hardFails(run.items)) continue;
+      replacement.added_by_agent = `Downgraded from ${item.name} to fit the ${budget} JD budget`;
+      run.items = run.items.map((i) => (i === item ? replacement : i));
+      run.removed.push(item);
+      swaps.push(`${item.name} → ${cheaper.name}`);
+      recomputeTotals(run);
+      swapped = true;
+      break;
+    }
+    if (!swapped) break;
+  }
+  const still = run.totals.parts_jod > budget;
+  step(run, {
+    step: 'fix',
+    title_en: 'Fit the budget with real prices',
+    title_ar: 'ضبط القائمة على الميزانية بالأسعار الفعلية',
+    decided_en: `${swaps.length ? `Downgraded ${swaps.join('; ')}.` : 'No cheaper compatible part was available.'} ${startTotal.toFixed(2)} → ${run.totals.parts_jod.toFixed(2)} JD.${still ? ' Still over budget: flagged for the owner instead of hiding it.' : ''}`,
+    decided_ar: `${swaps.length ? `نزّلت: ${swaps.join('؛ ')}.` : 'ما في قطعة أرخص متوافقة.'} ${startTotal.toFixed(2)} ← ${run.totals.parts_jod.toFixed(2)} دينار.${still ? ' لسا أعلى من الميزانية: وضّحتها بدل ما أخبيها.' : ''}`,
+    based_on: 'Least critical role first (drive, controller and power keep their capability)',
+    tool: 'Store & spec search',
+    output: `${run.totals.parts_jod.toFixed(2)} / ${budget} JD`,
+  }, started);
+}
+
+function designOutputs(run: AgentRun) {
+  const started = Date.now();
+  run.wiring = buildWiring(run.items);
+  run.wiring_guide = run.wiring ? wiringGuide(run.wiring) : null;
+  run.code = run.robot_type ? generateCode(run.robot_name, run.robot_type, run.items, run.wiring) : null;
+  if (run.code && run.wiring) {
+    run.code.toolchain = buildToolchain(run.wiring.family, run.code.libraries, run.code.filename.replace(/\.[^.]+$/, ''));
+  }
+  if (run.robot_type) {
+    const design = designMechanical(run.robot_type, run.items);
+    designs.set(run.id, design);
+    run.mechanical = {
+      family: design.family,
+      plate: design.plate,
+      ground_clearance_mm: design.ground_clearance_mm,
+      printed: design.printed.map((p) => ({ name: p.name, name_ar: p.name_ar, volume_cm3: Math.round(p.volume_cm3 * 10) / 10 })),
+      print: design.print,
+      notes_en: design.notes_en,
+      notes_ar: design.notes_ar,
+    };
+  }
+  step(run, {
+    step: 'check',
+    title_en: 'Wiring, starter code and chassis',
+    title_ar: 'التوصيل والكود والهيكل',
+    decided_en: run.wiring
+      ? `Allocated ${Object.keys(run.wiring.pin_map).length} controller pins on ${run.wiring.controller_label}; code uses the same pin map.`
+      : 'No controller in the design, so no wiring was generated.',
+    decided_ar: run.wiring
+      ? `وزّعت ${Object.keys(run.wiring.pin_map).length} طرف على ${run.wiring.controller_label}، والكود بيستخدم نفس التوزيع.`
+      : 'ما في كنترولر بالتصميم، فما طلع مخطط توصيل.',
+    based_on: 'Selected parts, pin pools per controller, logic levels',
+    tool: 'Design engine',
+    output: `${run.code ? `${run.code.filename} (${run.code.content.split('\n').length} lines), ` : ''}${run.wiring?.connections.length ?? 0} connections${run.mechanical ? `, chassis ${run.mechanical.plate.length_mm}×${run.mechanical.plate.width_mm} mm (${run.mechanical.print.weight_g} g PLA)` : ''}`,
+  }, started);
+
+  // Build guide, adapted to whoever will assemble the robot.
+  const gStarted = Date.now();
+  run.build_guide = buildGuide(
+    run.robot_type,
+    run.mechanical?.family ?? null,
+    run.items,
+    run.profile,
+    Boolean(run.mechanical?.printed.length),
+    run.mechanical?.print.hours ?? 0,
+  );
+  const g = run.build_guide;
+  const who = run.profile;
+  const profileText = [
+    who.experience ? `experience: ${who.experience}` : null,
+    who.solder === null ? null : `soldering iron: ${who.solder ? 'yes' : 'no'}`,
+    who.age ? `age: ${who.age}` : null,
+  ].filter(Boolean).join(', ');
+  step(run, {
+    step: 'plan',
+    title_en: 'Build guide for the builder',
+    title_ar: 'دليل التجميع على قد الباني',
+    decided_en: `${g.difficulty_en}, about ${g.hours} h, ${g.steps.length} assembly steps, ${g.solder_parts.length} parts need soldering.${g.adapted.length ? ` ${g.adapted.map((a) => a.en).join(' ')}` : ''}`,
+    decided_ar: `الصعوبة ${g.difficulty_ar}، حوالي ${g.hours} ساعة، ${g.steps.length} خطوات تجميع، و${g.solder_parts.length} قطع بدها لحام.${g.adapted.length ? ` ${g.adapted.map((a) => a.ar).join(' ')}` : ''}`,
+    based_on: `Selected parts${profileText ? `; builder profile (${profileText})` : '; no builder profile given'}`,
+    tool: 'Build-guide planner',
+    output: `${g.shopping.length} store groups, ${g.tools.length} tools, ${g.safety.length} safety notes`,
+  }, gStarted);
+}
+
+export function updateShop(id: string, patch: Partial<ShopInfo>): AgentRun | null {
+  const run = runs.get(id);
+  if (!run) return null;
+  if (run.status === 'approved' || run.status === 'rejected') return run;
+  run.shop = cleanShop(patch, run.shop);
+  run.updated_at = new Date().toISOString();
+  saveRun(run);
+  return run;
+}
+
+export function updateProfile(id: string, patch: Partial<BuilderProfile>): AgentRun | null {
+  const run = runs.get(id);
+  if (!run) return null;
+  run.profile = mergeProfile(run.profile, patch);
+  if (run.items.length && run.status === 'awaiting_approval') designOutputs(run);
+  saveRun(run);
+  return run;
+}
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+export interface StartOptions {
+  message: string;
+  onStep?: (s: TraceStep) => void;
+  budget_jod?: number | null;
+  robot_type?: RobotType | null;
+  stores?: StoreName[];
+  owned_parts?: OwnedPart[];
+  mode?: Mode;
+  profile?: Partial<BuilderProfile> | null;
+  shop?: Partial<ShopInfo> | null;
+}
+
+function emptyRun(message: string, stores: StoreName[]): AgentRun {
+  const now = new Date().toISOString();
+  return {
+    id: crypto.randomUUID(),
+    created_at: now,
+    updated_at: now,
+    status: 'needs_input',
+    engine: geminiKey() ? 'gemini+rules' : 'rules',
+    messages: [{ from: 'owner', text: message, at: now }],
+    request: message,
+    understanding: understandRequest(message),
+    question_ar: null,
+    question_en: null,
+    robot_type: null,
+    robot_label: null,
+    robot_name: 'Robot',
+    budget_jod: null,
+    budget_tier: null,
+    stores,
+    subsystems: [],
+    items: [],
+    removed: [],
+    alternatives: {},
+    checks: [],
+    totals: { parts_jod: 0, budget_jod: 0, headroom_jod: 0, live_priced: 0, estimated: 0, owned: 0 },
+    wiring: null,
+    wiring_guide: null,
+    code: null,
+    mechanical: null,
+    trace: [],
+    summary_ar: '',
+    summary_en: '',
+    approval: null,
+    mode: 'shop',
+    profile: { ...EMPTY_PROFILE },
+    shop: null,
+    build_guide: null,
+  };
+}
+
+async function execute(run: AgentRun, overrides: { budget_jod?: number | null; robot_type?: RobotType | null; owned_parts?: OwnedPart[] }) {
+  run.trace = [];
+  run.items = [];
+  run.removed = [];
+
+  // 1. Understand the goal.
+  let started = Date.now();
+  const rules = understandRequest(run.request);
+  let u = { ...rules, extras: { ...rules.extras }, extra_roles: [...rules.extra_roles] };
+  const llm = await geminiUnderstand(run.request);
+  let usedLlm = false;
+  if (llm) {
+    usedLlm = true;
+    // Numbers the rules read from explicit currency/cues win; the LLM fills gaps
+    // and decides the archetype when the rules had no specific match.
+    const rulesSpecific = rules.robot_type && rules.robot_type !== 'custom';
+    u.robot_type = rulesSpecific ? rules.robot_type : llm.robot_type ?? rules.robot_type;
+    u.budget_jod = rules.budget_jod ?? llm.budget_jod;
+    u.extra_roles = [...new Set([...rules.extra_roles, ...llm.extra_roles])];
+    u.extras.bluetooth = rules.extras.bluetooth || llm.bluetooth;
+    u.out_of_scope = rules.out_of_scope || !llm.in_scope;
+    if (llm.reasoning) {
+      u.assumptions_en = [...u.assumptions_en, `LLM: ${llm.reasoning}`];
+    }
+  }
+  if (overrides.robot_type) u.robot_type = overrides.robot_type;
+  if (overrides.budget_jod && overrides.budget_jod > 0) u.budget_jod = Math.round(overrides.budget_jod);
+  u.missing = u.out_of_scope ? [] : [...(u.robot_type ? [] : ['robot_type' as const]), ...(u.budget_jod ? [] : ['budget' as const])];
+  run.understanding = u;
+
+  const typeLabel = u.robot_type ? robotBlueprint(u.robot_type).label : null;
+  step(run, {
+    step: 'understand',
+    title_en: 'Understand the request',
+    title_ar: 'فهم الطلب',
+    decided_en: u.robot_type
+      ? `Robot type: ${typeLabel}. Budget: ${u.budget_jod ? `${u.budget_jod} JD` : 'not given'}.${u.extras.bluetooth ? ' Needs phone/Bluetooth control.' : ''}${u.owned_hints.length ? ` Customer already owns: ${u.owned_hints.join(', ')}.` : ''}`
+      : u.out_of_scope ? 'Not a robot request.' : 'Robot type is not clear yet.',
+    decided_ar: u.robot_type
+      ? `نوع الروبوت: ${robotLabel(u.robot_type, 'ar')}. الميزانية: ${u.budget_jod ? `${u.budget_jod} دينار` : 'مش محددة'}.${u.extras.bluetooth ? ' بدو تحكم من التلفون/بلوتوث.' : ''}${u.owned_hints.length ? ` الزبون عنده: ${u.owned_hints.map((r) => roleLabel(r, 'ar')).join('، ')}.` : ''}`
+      : u.out_of_scope ? 'الطلب مش روبوت.' : 'نوع الروبوت مش واضح لسا.',
+    based_on: `Keywords: ${u.matched_keywords.join(', ') || 'none'}; language: ${u.language}${u.assumptions_en.length ? `; ${u.assumptions_en.join(' ')}` : ''}`,
+    tool: usedLlm ? `LLM ${LLM_MODEL} (intake) + Jordanian-Arabic rules` : 'Jordanian-Arabic rules (LLM not configured)',
+    output: JSON.stringify({ robot_type: u.robot_type, budget_jod: u.budget_jod, extra_roles: u.extra_roles, extras: u.extras }),
+  }, started);
+  const last = run.trace[run.trace.length - 1];
+  if (u.assumptions_ar.length && u.robot_type) last.decided_ar += ` ${u.assumptions_ar.join(' ')}`;
+  if (u.assumptions_en.length && u.robot_type) last.decided_en += ` ${u.assumptions_en.filter((a) => !a.startsWith('LLM:')).join(' ')}`;
+
+  if (u.out_of_scope) {
+    run.status = 'needs_input';
+    run.question_ar = 'هاد الطلب مش روبوت. أنا بجهّز عروض أسعار لروبوتات ومشاريع إلكترونية متحركة بس. احكيلي شو الروبوت المطلوب وقديش الميزانية.';
+    run.question_en = 'This request is not a robot. I prepare quotes for robots and moving electronics projects only. Tell me the robot and the budget.';
+    run.messages.push({ from: 'agent', text: run.question_ar, text_en: run.question_en, at: new Date().toISOString() });
+    step(run, {
+      step: 'approval',
+      title_en: 'Out of scope',
+      title_ar: 'الطلب خارج نطاق الوكيل',
+      decided_en: 'Not a robot request, so nothing was searched or priced.',
+      decided_ar: 'الطلب مش روبوت، فما بحثت ولا سعّرت إشي.',
+      based_on: 'Scope rule: robots and moving electronics projects only',
+      tool: usedLlm ? `LLM (${LLM_MODEL})` : null,
+      output: run.question_en,
+    }, Date.now());
+    saveRun(run);
+    return run;
+  }
+
+  if (u.missing.length) {
+    const q = understandRequest(run.request);
+    run.question_ar = u.missing.length === 2 ? q.question_ar ?? rules.question_ar : u.missing[0] === 'budget'
+      ? 'قديش الميزانية القصوى بالدينار؟ ما رح أبحث عن قطع قبل ما أعرف الميزانية.'
+      : 'شو نوع الروبوت أو شو لازم يعمل بالضبط؟';
+    run.question_en = u.missing.length === 2 ? q.question_en ?? rules.question_en : u.missing[0] === 'budget'
+      ? 'What is the maximum budget in JOD? I will not search for parts until I know it.'
+      : 'What kind of robot is it, or what exactly should it do?';
+    run.status = 'needs_input';
+    run.messages.push({ from: 'agent', text: run.question_ar ?? '', text_en: run.question_en ?? '', at: new Date().toISOString() });
+    step(run, {
+      step: 'approval',
+      title_en: 'Ask the owner before searching',
+      title_ar: `سؤال ${run.mode === 'maker' ? 'صاحب المشروع' : 'صاحب المحل'} قبل البحث`,
+      decided_en: `Missing: ${u.missing.join(' and ')}. Stopped and asked instead of guessing.`,
+      decided_ar: `ناقص: ${u.missing.map((m) => (m === 'budget' ? 'الميزانية' : 'نوع الروبوت')).join(' و')}. وقفت وسألت بدل ما أخمّن.`,
+      based_on: 'Rule: never search or quote without a robot type and a budget ceiling',
+      tool: null,
+      output: run.question_ar ?? '',
+    }, Date.now());
+    run.question_ar = run.question_ar ?? null;
+    saveRun(run);
+    return run;
+  }
+
+  run.question_ar = null;
+  run.question_en = null;
+  const robotType = u.robot_type as RobotType;
+  const budget = u.budget_jod as number;
+  run.robot_type = robotType;
+  run.robot_label = typeLabel;
+  run.robot_name = robotBlueprint(robotType).label;
+  run.budget_jod = budget;
+  const tier = budgetTierForJod(budget);
+  run.budget_tier = tier;
+
+  // 2. Plan subsystems and the budget split.
+  started = Date.now();
+  const owned: OwnedPart[] = [
+    ...(overrides.owned_parts ?? []),
+    ...u.owned_hints.map((role) => ({
+      id: `owned-${role}`,
+      label: role === 'controller' ? 'Arduino (customer-owned)' : `Customer-owned ${role.replace('_', ' ')}`,
+      category: role,
+      roles: [role],
+      quantity: role === 'drive_motor' ? 2 : 1,
+      estimated_value_jod: 0,
+    })),
+  ];
+  // Budget against local price levels: a shop quote should be buildable from
+  // stock in Jordan, with cheaper imports shown as alternatives.
+  const localStores = run.stores.filter((st) => LIVE_STORES.includes(st));
+  const planned = planParts(robotType, budget, tier, owned, localStores.length ? localStores : run.stores, 0);
+  const blueprint = robotBlueprint(robotType);
+  run.subsystems = planned.items.map((i) => ({ role: i.role, quantity: i.quantity, budget_share_jod: round(i.part.priceJod * i.purchaseQuantity, 2) }));
+  run.items = planned.items.map((i) => {
+    const item = itemFromCatalog(i.part, i.role, i.quantity);
+    item.purchase_quantity = i.purchaseQuantity;
+    item.owned = i.purchaseQuantity === 0;
+    if (item.owned) {
+      item.name = i.ownedPart?.label ?? item.name;
+      item.model = i.role === 'controller' ? 'OWNED' : i.role === 'battery' ? 'OWNED_BATTERY' : 'OWNED';
+      item.price_source = 'owned';
+      item.unit_jod = 0;
+    }
+    return item;
+  });
+  // Phone control on a type that has no radio: add a Bluetooth module.
+  if (u.extras.bluetooth && !run.items.some((i) => i.role === 'telemetry' || i.role === 'radio')) {
+    const hc05 = catalogPart('HC-05');
+    if (hc05) {
+      const extra = itemFromCatalog(hc05, 'telemetry', 1);
+      extra.added_by_agent = 'Customer asked for phone control';
+      run.items.push(extra);
+    }
+  }
+  // Subsystems the request implies beyond the archetype (pump, pen servo, camera…).
+  for (const role of u.extra_roles) {
+    if (run.items.some((i) => i.role === role)) continue;
+    const pool = PART_CATALOG[role] ?? [];
+    const part = pool.slice().sort((a, b) => a.priceJod - b.priceJod)[0];
+    if (!part) continue;
+    const extra = itemFromCatalog(part, role, 1);
+    extra.added_by_agent = `Request implies ${role.replace('_', ' ')}`;
+    run.items.push(extra);
+  }
+  const belowFloor = budget < blueprint.minBudgetJod;
+  step(run, {
+    step: 'plan',
+    title_en: 'Plan subsystems and split the budget',
+    title_ar: 'تخطيط الأنظمة وتوزيع الميزانية',
+    decided_en: `${budgetTierMeta(tier).label} tier. Subsystems: ${run.items.map((i) => `${i.role}×${i.quantity}`).join(', ')}.${belowFloor ? ` Budget is below the ${blueprint.minBudgetJod} JD recommended floor for this robot, so I will flag the gap instead of silently overshooting.` : ''}`,
+    decided_ar: `فئة ${({ starter: 'المبتدئين', maker: 'الهواة', advanced: 'المتقدمة', competition: 'المسابقات' } as Record<string, string>)[tier] ?? tier}. الأنظمة: ${run.items.map((i) => `${roleLabel(i.role, 'ar')}×${i.quantity}`).join('، ')}.${belowFloor ? ` الميزانية أقل من الحد الأدنى المقترح (${blueprint.minBudgetJod} دينار) لهالنوع، فرح أوضح الفرق بدل ما أتجاوزها بصمت.` : ''}`,
+    based_on: `Robot type ${robotType}, budget ${budget} JD, role weights (drive and controller first)`,
+    tool: null,
+    output: `${run.items.length} slots, catalog estimate ${planned.purchasedJod.toFixed(2)} JD`,
+  }, started);
+
+  // 3. Search & compare (Tool 1).
+  started = Date.now();
+  const results = await mapLimit(run.items, 4, (item) => priceItem(item, run.stores));
+  recomputeTotals(run);
+  const liveStores = results.reduce((s, r) => s + r.live, 0);
+  const errors = [...new Set(results.flatMap((r) => r.errors))].slice(0, 4);
+  step(run, {
+    step: 'search',
+    title_en: 'Search & compare stores',
+    title_ar: 'البحث ومقارنة المتاجر',
+    decided_en: `Priced ${run.items.filter((i) => !i.owned).length} parts across ${run.stores.length} stores: ${run.totals.live_priced} with live local prices, ${run.totals.estimated} estimated. Picked the cheapest in-stock live offer first, else the cheapest estimate.`,
+    decided_ar: `سعّرت ${run.items.filter((i) => !i.owned).length} قطعة على ${run.stores.length} متاجر: ${run.totals.live_priced} بسعر مباشر من متجر محلي و${run.totals.estimated} تقديرية. اخترت أرخص عرض محلي متوفر أولاً، وإلا أرخص تقدير.`,
+    based_on: 'Price, stock, spec fit within the budget',
+    tool: 'Store & spec search (Mikroelektron, Waslleh live; Temu, Alibaba, Amazon estimates)',
+    output: `${liveStores} live store answers${errors.length ? `; issues: ${errors.join(' | ')}` : ''}. Total ${run.totals.parts_jod.toFixed(2)} JD`,
+  }, started);
+
+  // 3b. Fit the budget with real prices: downgrade the least critical parts first.
+  await fitBudget(run, robotType);
+
+  // 4. Check & design, swapping parts that fail.
+  await checkAndFix(run);
+  if (run.totals.parts_jod > budget) {
+    // Compatibility fixes can cost money; re-fit without undoing them.
+    await fitBudget(run, robotType);
+    recomputeTotals(run);
+    run.checks = runChecks(run.items, budget, run.totals.parts_jod);
+  }
+  designOutputs(run);
+  run.alternatives = alternativesFor(robotType, run.items);
+  summarize(run);
+
+  // 5. Stop for approval.
+  run.status = 'awaiting_approval';
+  step(run, {
+    step: 'approval',
+    title_en: 'Waiting for the owner',
+    title_ar: `بانتظار موافقة ${run.mode === 'maker' ? 'صاحب المشروع' : 'صاحب المحل'}`,
+    decided_en: `Nothing is final and no file is exported until ${run.mode === 'maker' ? 'the builder' : 'the owner'} approves, edits or rejects.`,
+    decided_ar: `ما في إشي نهائي ولا ملف بيتصدّر قبل ما ${run.mode === 'maker' ? 'صاحب المشروع' : 'صاحب المحل'} يوافق أو يعدّل أو يرفض.`,
+    based_on: 'Human approval point',
+    tool: null,
+    output: run.summary_en,
+  }, Date.now());
+  run.messages.push({ from: 'agent', text: run.summary_ar, text_en: run.summary_en, at: new Date().toISOString() });
+  saveRun(run);
+  return run;
+}
+
+export async function startRun(options: StartOptions): Promise<AgentRun> {
+  const stores = options.stores?.length ? options.stores : DEFAULT_AGENT_STORES;
+  const run = emptyRun(options.message, stores);
+  run.mode = options.mode === 'maker' ? 'maker' : 'shop';
+  run.profile = mergeProfile(profileFromText(options.message), options.profile);
+  run.shop = cleanShop(options.shop, null);
+  if (options.onStep) listeners.set(run.id, options.onStep);
+  try {
+    return await execute(run, { budget_jod: options.budget_jod, robot_type: options.robot_type, owned_parts: options.owned_parts });
+  } finally {
+    listeners.delete(run.id);
+  }
+}
+
+/** The owner answers the agent's clarifying question; the agent re-plans. */
+export async function answerRun(id: string, message: string, budget_jod?: number | null, onStep?: (s: TraceStep) => void): Promise<AgentRun | null> {
+  const run = runs.get(id);
+  if (!run || run.status !== 'needs_input') return run ?? null;
+  if (onStep) listeners.set(run.id, onStep);
+  run.messages.push({ from: 'owner', text: message, at: new Date().toISOString() });
+  // A bare number answers the budget question.
+  const bare = message.trim().replace(/[٠-٩]/g, (dgt) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(dgt)));
+  const asBudget = /^\d+(\.\d+)?$/.test(bare) ? Number(bare) : null;
+  run.request = `${run.request}\n${asBudget ? `ميزانيتي ${asBudget} دينار` : message}`;
+  try {
+    return await execute(run, { budget_jod: budget_jod ?? asBudget ?? undefined });
+  } finally {
+    listeners.delete(run.id);
+  }
+}
+
+export interface ItemEdit {
+  id: string;
+  quantity?: number;
+  remove?: boolean;
+  swap_to_model?: string;
+  use_store?: StoreName;
+}
+
+/** Owner edits on the approval screen. Re-prices swaps and re-runs the checks. */
+export async function editRun(id: string, edits: ItemEdit[]): Promise<AgentRun | null> {
+  const run = runs.get(id);
+  if (!run || run.status !== 'awaiting_approval') return run ?? null;
+  const started = Date.now();
+  const log: string[] = [];
+  for (const edit of edits) {
+    const item = run.items.find((i) => i.id === edit.id);
+    if (!item) continue;
+    if (edit.remove) {
+      run.items = run.items.filter((i) => i !== item);
+      run.removed.push(item);
+      log.push(`removed ${item.name}`);
+      continue;
+    }
+    if (edit.swap_to_model && edit.swap_to_model !== item.model) {
+      const part = catalogPart(edit.swap_to_model);
+      if (part) {
+        const replacement = itemFromCatalog(part, item.role, edit.quantity ?? item.quantity);
+        await priceItem(replacement, run.stores);
+        run.items = run.items.map((i) => (i === item ? replacement : i));
+        run.removed.push(item);
+        log.push(`${item.name} → ${part.name}`);
+        continue;
+      }
+    }
+    if (edit.use_store) {
+      const offer = item.offers.find((of) => of.store === edit.use_store);
+      if (offer) {
+        item.offer = offer;
+        item.unit_jod = Number(offer.price_jod);
+        item.price_source = offer.is_estimate ? 'estimate' : 'live';
+        log.push(`${item.name} from ${offer.label}`);
+      }
+    }
+    if (edit.quantity !== undefined && edit.quantity >= 0 && edit.quantity <= 50) {
+      item.quantity = Math.round(edit.quantity);
+      item.purchase_quantity = item.owned ? 0 : item.quantity;
+      log.push(`${item.name} × ${item.quantity}`);
+    }
+  }
+  recomputeTotals(run);
+  run.checks = runChecks(run.items, run.budget_jod ?? 0, run.totals.parts_jod);
+  designOutputs(run);
+  run.alternatives = alternativesFor(run.robot_type as RobotType, run.items);
+  summarize(run);
+  step(run, {
+    step: 'edit',
+    title_en: 'Owner edited the list',
+    title_ar: `${run.mode === 'maker' ? 'صاحب المشروع' : 'صاحب المحل'} عدّل القائمة`,
+    decided_en: `${log.join('; ') || 'no change'}. Re-ran every check; nothing is auto-swapped after an owner edit.`,
+    decided_ar: `${log.join('؛ ') || 'بدون تغيير'}. أعدت كل الفحوصات؛ ما بغيّر إشي تلقائياً بعد تعديل ${run.mode === 'maker' ? 'صاحب المشروع' : 'صاحب المحل'}.`,
+    based_on: 'Owner edit on the approval screen',
+    tool: 'Compatibility engine',
+    output: `Total ${run.totals.parts_jod.toFixed(2)} JD`,
+  }, started);
+  saveRun(run);
+  return run;
+}
+
+export function decideRun(id: string, decision: 'approved' | 'rejected', note = ''): AgentRun | null {
+  const run = runs.get(id);
+  if (!run || run.status !== 'awaiting_approval') return run ?? null;
+  run.status = decision;
+  run.approval = { decision, at: new Date().toISOString(), note: note.slice(0, 500) };
+  step(run, {
+    step: 'approval',
+    title_en: decision === 'approved' ? 'Owner approved' : 'Owner rejected',
+    title_ar: `${run.mode === 'maker' ? 'صاحب المشروع' : 'صاحب المحل'} ${decision === 'approved' ? 'وافق' : 'رفض'}`,
+    decided_en: decision === 'approved' ? 'Export unlocked. Prices remain estimates until confirmed with the store.' : 'Quote closed. No files exported.',
+    decided_ar: decision === 'approved' ? 'انفتح التصدير. الأسعار بتضل تقديرية لحد ما تتأكد مع المتجر.' : 'انسكّر العرض. ما انصدّر أي ملف.',
+    based_on: note || 'Owner decision',
+    tool: null,
+    output: decision,
+  }, Date.now());
+  saveRun(run);
+  return run;
+}
+
+export function recordVerification(run: AgentRun, ok: boolean, lines: string[]) {
+  step(run, {
+    step: 'export',
+    title_en: ok ? 'Quote package built and verified' : 'Quote package verification found problems',
+    title_ar: ok ? 'تجهيز حزمة العرض والتأكد منها' : 'التحقق من حزمة العرض لقى مشاكل',
+    decided_en: ok ? `Re-opened every file: ${lines.length} checks passed.` : `Some checks failed: ${lines.filter((l) => l.startsWith('✗')).join('; ')}`,
+    decided_ar: ok ? `فتحت كل ملف من جديد وتأكدت منه: ${lines.length} فحوصات ناجحة (عدد القطع والمجموع، ملف الطباعة، أطراف الكود، المخطط، التقرير).` : `في فحوصات فشلت: ${lines.filter((l) => l.startsWith('✗')).join('؛ ')}`,
+    based_on: 'Quote & design exporter output, re-read from the ZIP',
+    tool: 'Quote & design exporter',
+    output: lines.join(' | '),
+  }, Date.now());
+  saveRun(run);
+}
+
+export function recordExport(run: AgentRun, file: string) {
+  step(run, {
+    step: 'export',
+    title_en: `Exported ${file}`,
+    title_ar: `تصدير ${file}`,
+    decided_en: 'Quote & design exporter ran after approval.',
+    decided_ar: 'أداة تصدير العرض والتصميم اشتغلت بعد الموافقة.',
+    based_on: `Approved at ${run.approval?.at}`,
+    tool: 'Quote & design exporter',
+    output: file,
+  }, Date.now());
+  saveRun(run);
+}

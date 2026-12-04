@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>البيرق — وكيل عروض أسعار الروبوتات</title>
+    <meta name="description" content="وكيل ذكي لمحلات الإلكترونيات: اكتب طلب الزبون بالعامية، وبيجهز قائمة قطع مسعّرة ومفحوصة مع التوصيل والكود وتصميم الهيكل، بعد موافقتك." />
+    <meta property="og:title" content="Albayraq — Robotics Blueprint Studio" />
+    <meta property="og:description" content="وكيل ذكي لمحلات الإلكترونيات: اكتب طلب الزبون بالعامية، وبيجهز قائمة قطع مسعّرة ومفحوصة مع التوصيل والكود وتصميم الهيكل، بعد موافقتك." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#200A13" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Sora:wght@300;400;500;600;700&display=swap"
+    />
+  </head>
+  <body class="bg-hero-bg text-ink font-sora min-h-dvh antialiased">
+    <div id="root">
+      <div class="boot">
+        <div class="boot-bird">
+          <img src="/brand/bird-body.webp" alt="" />
+          <img src="/brand/bird-wing.webp" alt="" class="boot-wing" />
+        </div>
+        <div class="boot-bar"><span></span></div>
+        <div class="boot-text">البيرق · Albayraq</div>
+      </div>
+    </div>
+    <style>
+      .boot{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:#18070e;color:#ffcf94;font-family:Cairo,system-ui,sans-serif}
+      .boot-bird{position:relative;width:110px;height:110px;animation:bootGlide 1s ease-in-out infinite alternate}
+      .boot-bird img{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 6px 18px rgba(255,207,148,.35))}
+      .boot-wing{transform-origin:60% 41%;animation:bootFlap .5s ease-in-out infinite alternate}
+      .boot-bar{width:160px;height:3px;border-radius:9px;background:rgba(255,207,148,.12);overflow:hidden}
+      .boot-bar span{display:block;width:40%;height:100%;background:#ffcf94;border-radius:9px;animation:bootBar 1.1s ease-in-out infinite}
+      .boot-text{font-size:13px;opacity:.7;letter-spacing:.04em}
+      @keyframes bootFlap{from{transform:rotate(12deg)}to{transform:rotate(-46deg) scaleY(.92)}}
+      @keyframes bootGlide{from{transform:translateY(5px)}to{transform:translateY(-8px)}}
+      @keyframes bootBar{from{transform:translateX(-110%)}to{transform:translateX(260%)}}
+    </style>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

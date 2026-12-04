@@ -1,0 +1,1660 @@
+{
+  "project_id": "11111111-1111-4111-8111-111111111111",
+  "project_name": "Patio Scout",
+  "agent_run_id": "82ac927a-5c46-486d-9179-f02a075c32ea",
+  "generated_at": "2026-12-02T15:08:18.871Z",
+  "plan": {
+    "nodes": [
+      {
+        "ref": "BT1",
+        "label": "2S 7.4 V 2200 mAh LiPo",
+        "kind": "power",
+        "role": "battery",
+        "library_key": "lipo_2s",
+        "voltage_v": 7.4,
+        "current_ma": 0,
+        "peak_current_ma": 4000,
+        "pins": [
+          {
+            "name": "VBAT+",
+            "kind": "power",
+            "voltage_v": 7.4,
+            "connected": true
+          },
+          {
+            "name": "GND",
+            "kind": "ground",
+            "voltage_v": 0,
+            "connected": true
+          }
+        ]
+      },
+      {
+        "ref": "VR1",
+        "label": "MP1584 5 V 3 A Buck",
+        "kind": "regulator",
+        "role": "regulator",
+        "library_key": "lm2596_5v",
+        "voltage_v": 5,
+        "current_ma": 15,
+        "peak_current_ma": 3000,
+        "pins": [
+          {
+            "name": "IN+",
+            "kind": "power",
+            "voltage_v": 7.4,
+            "connected": true
+          },
+          {
+            "name": "IN-",
+            "kind": "ground",
+            "voltage_v": 0,
+            "connected": true
+          },
+          {
+            "name": "OUT+",
+            "kind": "power",
+            "voltage_v": 5,
+            "connected": true
+          },
+          {
+            "name": "OUT-",
+            "kind": "ground",
+            "voltage_v": 0,
+            "connected": true
+          }
+        ]
+      },
+      {
+        "ref": "U1",
+        "label": "ESP32 DevKit",
+        "kind": "controller",
+        "role": "controller",
+        "library_key": "esp32-devkit",
+        "voltage_v": 3.3,
+        "current_ma": 80,
+        "peak_current_ma": 240,
+        "pins": [
+          {
+            "name": "VIN",
+            "kind": "power",
+            "voltage_v": 5,
+            "connected": true
+          },
+          {
+            "name": "GND",
+            "kind": "ground",
+            "voltage_v": 0,
+            "connected": true
+          },
+          {
+            "name": "D4 / TRIG",
+            "kind": "gpio",
+            "voltage_v": 3.3,
+            "connected": true
+          },
+          {
+            "name": "D5 / ECHO",
+            "kind": "gpio",
+            "voltage_v": 3.3,
+            "connected": true
+          },
+          {
+            "name": "D18 / PWMA",
+            "kind": "pwm",
+            "voltage_v": 3.3,
+            "connected": true
+          },
+          {
+            "name": "D19 / PWMB",
+            "kind": "pwm",
+            "voltage_v": 3.3,
+            "connected": true
+          },
+          {
+            "name": "D21 / SDA",
+            "kind": "i2c",
+            "voltage_v": 3.3,
+            "connected": true
+          }
+        ]
+      },
+      {
+        "ref": "U2",
+        "label": "MG996R High-Torque Servo",
+        "kind": "driver",
+        "role": "driver",
+        "library_key": "tb6612fng",
+        "voltage_v": 5,
+        "current_ma": 350,
+        "peak_current_ma": 1800,
+        "pins": [
+          {
+            "name": "VCC",
+            "kind": "power",
+            "voltage_v": 5,
+            "connected": true
+          },
+          {
+            "name": "VM",
+            "kind": "power",
+            "voltage_v": 7.4,
+            "connected": true
+          },
+          {
+            "name": "GND",
+            "kind": "ground",
+            "voltage_v": 0,
+            "connected": true
+          },
+          {
+            "name": "PWMA",
+            "kind": "pwm",
+            "voltage_v": 3.3,
+            "connected": true
+          },
+          {
+            "name": "PWMB",
+            "kind": "pwm",
+            "voltage_v": 3.3,
+            "connected": true
+          }
+        ]
+      },
+      {
+        "ref": "S1",
+        "label": "TF-Luna LiDAR",
+        "kind": "sensor",
+        "role": "sensor",
+        "library_key": "hcsr04",
+        "voltage_v": 5,
+        "current_ma": 25,
+        "peak_current_ma": 40,
+        "pins": [
+          {
+            "name": "VCC",
+            "kind": "power",
+            "voltage_v": 5,
+            "connected": true
+          },
+          {
+            "name": "GND",
+            "kind": "ground",
+            "voltage_v": 0,
+            "connected": true
+          },
+          {
+            "name": "TRIG",
+            "kind": "gpio",
+            "voltage_v": 3.3,
+            "connected": true
+          },
+          {
+            "name": "ECHO",
+            "kind": "gpio",
+            "voltage_v": 3.3,
+            "connected": true
+          }
+        ]
+      }
+    ],
+    "connections": [
+      {
+        "net": "VBAT_7V4",
+        "from_ref": "BT1",
+        "from_pin": "VBAT+",
+        "to_ref": "VR1",
+        "to_pin": "IN+",
+        "signal": "Raw 7.4V battery feed (5A fused)",
+        "kind": "power",
+        "voltage_v": 7.4,
+        "wire_color": "red",
+        "wire_gauge_awg": 18,
+        "connector": "XT60",
+        "notes": "Keep inline 5A blade fuse within 50mm of battery terminal."
+      },
+      {
+        "net": "V5_REG",
+        "from_ref": "VR1",
+        "from_pin": "OUT+",
+        "to_ref": "U1",
+        "to_pin": "VIN",
+        "signal": "Regulated 5V logic rail",
+        "kind": "power",
+        "voltage_v": 5,
+        "wire_color": "orange",
+        "wire_gauge_awg": 22,
+        "connector": "JST-XH",
+        "notes": "Verify 5.00V ±0.1V prior to seating MCU."
+      },
+      {
+        "net": "V5_REG",
+        "from_ref": "VR1",
+        "from_pin": "OUT+",
+        "to_ref": "S1",
+        "to_pin": "VCC",
+        "signal": "Sensor 5V rail",
+        "kind": "power",
+        "voltage_v": 5,
+        "wire_color": "orange",
+        "wire_gauge_awg": 24,
+        "connector": "Dupont",
+        "notes": ""
+      },
+      {
+        "net": "GND",
+        "from_ref": "BT1",
+        "from_pin": "GND",
+        "to_ref": "U1",
+        "to_pin": "GND",
+        "signal": "Common star ground reference",
+        "kind": "ground",
+        "voltage_v": 0,
+        "wire_color": "black",
+        "wire_gauge_awg": 18,
+        "connector": "Star bus",
+        "notes": "All power and logic grounds meet at VR1 IN-/OUT-."
+      },
+      {
+        "net": "DRV_PWMA",
+        "from_ref": "U1",
+        "from_pin": "D18 / PWMA",
+        "to_ref": "U2",
+        "to_pin": "PWMA",
+        "signal": "Channel A PWM command",
+        "kind": "motor",
+        "voltage_v": 3.3,
+        "wire_color": "yellow",
+        "wire_gauge_awg": 26,
+        "connector": "Header",
+        "notes": "20 kHz PWM for silent motor modulation."
+      },
+      {
+        "net": "DRV_PWMB",
+        "from_ref": "U1",
+        "from_pin": "D19 / PWMB",
+        "to_ref": "U2",
+        "to_pin": "PWMB",
+        "signal": "Channel B PWM command",
+        "kind": "motor",
+        "voltage_v": 3.3,
+        "wire_color": "blue",
+        "wire_gauge_awg": 26,
+        "connector": "Header",
+        "notes": ""
+      },
+      {
+        "net": "SNS_TRIG",
+        "from_ref": "U1",
+        "from_pin": "D4 / TRIG",
+        "to_ref": "S1",
+        "to_pin": "TRIG",
+        "signal": "Sensor trigger pulse",
+        "kind": "signal",
+        "voltage_v": 3.3,
+        "wire_color": "green",
+        "wire_gauge_awg": 26,
+        "connector": "Header",
+        "notes": ""
+      },
+      {
+        "net": "SNS_ECHO",
+        "from_ref": "S1",
+        "from_pin": "ECHO",
+        "to_ref": "U1",
+        "to_pin": "D5 / ECHO",
+        "signal": "Echo return (level-shifted)",
+        "kind": "signal",
+        "voltage_v": 3.3,
+        "wire_color": "white",
+        "wire_gauge_awg": 26,
+        "connector": "Header",
+        "notes": "1kΩ / 2kΩ resistor divider protects 3.3V GPIO."
+      }
+    ],
+    "pinout": [
+      {
+        "ref": "BT1",
+        "part": "2S 7.4 V 2200 mAh LiPo",
+        "role": "battery",
+        "pin": "VBAT+",
+        "pin_kind": "power",
+        "voltage_v": 7.4,
+        "net": "VBAT_7V4",
+        "signal": "Raw 7.4V battery feed (5A fused)",
+        "connected": true,
+        "destinations": [
+          {
+            "ref": "VR1",
+            "pin": "IN+",
+            "net": "VBAT_7V4",
+            "signal": "Raw 7.4V battery feed (5A fused)",
+            "kind": "power",
+            "connector": "XT60"
+          }
+        ],
+        "wire_color": "red",
+        "wire_gauge_awg": 18
+      },
+      {
+        "ref": "BT1",
+        "part": "2S 7.4 V 2200 mAh LiPo",
+        "role": "battery",
+        "pin": "GND",
+        "pin_kind": "ground",
+        "voltage_v": 0,
+        "net": "GND",
+        "signal": "Common star ground reference",
+        "connected": true,
+        "destinations": [
+          {
+            "ref": "U1",
+            "pin": "GND",
+            "net": "GND",
+            "signal": "Common star ground reference",
+            "kind": "ground",
+            "connector": "Star bus"
+          }
+        ],
+        "wire_color": "black",
+        "wire_gauge_awg": 18
+      },
+      {
+        "ref": "VR1",
+        "part": "MP1584 5 V 3 A Buck",
+        "role": "regulator",
+        "pin": "IN+",
+        "pin_kind": "power",
+        "voltage_v": 7.4,
+        "net": "VBAT_7V4",
+        "signal": "Raw 7.4V battery feed (5A fused)",
+        "connected": true,
+        "destinations": [
+          {
+            "ref": "BT1",
+            "pin": "VBAT+",
+            "net": "VBAT_7V4",
+            "signal": "Raw 7.4V battery feed (5A fused)",
+            "kind": "power",
+            "connector": "XT60"
+          }
+        ],
+        "wire_color": "red",
+        "wire_gauge_awg": 18
+      },
+      {
+        "ref": "VR1",
+        "part": "MP1584 5 V 3 A Buck",
+        "role": "regulator",
+        "pin": "IN-",
+        "pin_kind": "ground",
+        "voltage_v": 0,
+        "net": "NC",
+        "signal": "Unconnected",
+        "connected": false,
+        "destinations": [],
+        "wire_color": "gray",
+        "wire_gauge_awg": 26
+      },
+      {
+        "ref": "VR1",
+        "part": "MP1584 5 V 3 A Buck",
+        "role": "regulator",
+        "pin": "OUT+",
+        "pin_kind": "power",
+        "voltage_v": 5,
+        "net": "V5_REG",
+        "signal": "Regulated 5V logic rail",
+        "connected": true,
+        "destinations": [
+          {
+            "ref": "U1",
+            "pin": "VIN",
+            "net": "V5_REG",
+            "signal": "Regulated 5V logic rail",
+            "kind": "power",
+            "connector": "JST-XH"
+          },
+          {
+            "ref": "S1",
+            "pin": "VCC",
+            "net": "V5_REG",
+            "signal": "Sensor 5V rail",
+            "kind": "power",
+            "connector": "Dupont"
+          }
+        ],
+        "wire_color": "orange",
+        "wire_gauge_awg": 22
+      },
+      {
+        "ref": "VR1",
+        "part": "MP1584 5 V 3 A Buck",
+        "role": "regulator",
+        "pin": "OUT-",
+        "pin_kind": "ground",
+        "voltage_v": 0,
+        "net": "NC",
+        "signal": "Unconnected",
+        "connected": false,
+        "destinations": [],
+        "wire_color": "gray",
+        "wire_gauge_awg": 26
+      },
+      {
+        "ref": "U1",
+        "part": "ESP32 DevKit",
+        "role": "controller",
+        "pin": "VIN",
+        "pin_kind": "power",
+        "voltage_v": 5,
+        "net": "V5_REG",
+        "signal": "Regulated 5V logic rail",
+        "connected": true,
+        "destinations": [
+          {
+            "ref": "VR1",
+            "pin": "OUT+",
+            "net": "V5_REG",
+            "signal": "Regulated 5V logic rail",
+            "kind": "power",
+            "connector": "JST-XH"
+          }
+        ],
+        "wire_color": "orange",
+        "wire_gauge_awg": 22
+      },
+      {
+        "ref": "U1",
+        "part": "ESP32 DevKit",
+        "role": "controller",
+        "pin": "GND",
+        "pin_kind": "ground",
+        "voltage_v": 0,
+        "net": "GND",
+        "signal": "Common star ground reference",
+        "connected": true,
+        "destinations": [
+          {
+            "ref": "BT1",
+            "pin": "GND",
+            "net": "GND",
+            "signal": "Common star ground reference",
+            "kind": "ground",
+            "connector": "Star bus"
+          }
+        ],
+        "wire_color": "black",
+        "wire_gauge_awg": 18
+      },
+      {
+        "ref": "U1",
+        "part": "ESP32 DevKit",
+        "role": "controller",
+        "pin": "D4 / TRIG",
+        "pin_kind": "gpio",
+        "voltage_v": 3.3,
+        "net": "SNS_TRIG",
+        "signal": "Sensor trigger pulse",
+        "connected": true,
+        "destinations": [
+          {
+            "ref": "S1",
+            "pin": "TRIG",
+            "net": "SNS_TRIG",
+            "signal": "Sensor trigger pulse",
+            "kind": "signal",
+            "connector": "Header"
+          }
+        ],
+        "wire_color": "green",
+        "wire_gauge_awg": 26
+      },
+      {
+        "ref": "U1",
+        "part": "ESP32 DevKit",
+        "role": "controller",
+        "pin": "D5 / ECHO",
+        "pin_kind": "gpio",
+        "voltage_v": 3.3,
+        "net": "SNS_ECHO",
+        "signal": "Echo return (level-shifted)",
+        "connected": true,
+        "destinations": [
+          {
+            "ref": "S1",
+            "pin": "ECHO",
+            "net": "SNS_ECHO",
+            "signal": "Echo return (level-shifted)",
+            "kind": "signal",
+            "connector": "Header"
+          }
+        ],
+        "wire_color": "white",
+        "wire_gauge_awg": 26
+      },
+      {
+        "ref": "U1",
+        "part": "ESP32 DevKit",
+        "role": "controller",
+        "pin": "D18 / PWMA",
+        "pin_kind": "pwm",
+        "voltage_v": 3.3,
+        "net": "DRV_PWMA",
+        "signal": "Channel A PWM command",
+        "connected": true,
+        "destinations": [
+          {
+            "ref": "U2",
+            "pin": "PWMA",
+            "net": "DRV_PWMA",
+            "signal": "Channel A PWM command",
+            "kind": "motor",
+            "connector": "Header"
+          }
+        ],
+        "wire_color": "yellow",
+        "wire_gauge_awg": 26
+      },
+      {
+        "ref": "U1",
+        "part": "ESP32 DevKit",
+        "role": "controller",
+        "pin": "D19 / PWMB",
+        "pin_kind": "pwm",
+        "voltage_v": 3.3,
+        "net": "DRV_PWMB",
+        "signal": "Channel B PWM command",
+        "connected": true,
+        "destinations": [
+          {
+            "ref": "U2",
+            "pin": "PWMB",
+            "net": "DRV_PWMB",
+            "signal": "Channel B PWM command",
+            "kind": "motor",
+            "connector": "Header"
+          }
+        ],
+        "wire_color": "blue",
+        "wire_gauge_awg": 26
+      },
+      {
+        "ref": "U1",
+        "part": "ESP32 DevKit",
+        "role": "controller",
+        "pin": "D21 / SDA",
+        "pin_kind": "i2c",
+        "voltage_v": 3.3,
+        "net": "NC",
+        "signal": "Unconnected",
+        "connected": false,
+        "destinations": [],
+        "wire_color": "gray",
+        "wire_gauge_awg": 26
+      },
+      {
+        "ref": "U2",
+        "part": "MG996R High-Torque Servo",
+        "role": "driver",
+        "pin": "VCC",
+        "pin_kind": "power",
+        "voltage_v": 5,
+        "net": "NC",
+        "signal": "Unconnected",
+        "connected": false,
+        "destinations": [],
+        "wire_color": "gray",
+        "wire_gauge_awg": 26
+      },
+      {
+        "ref": "U2",
+        "part": "MG996R High-Torque Servo",
+        "role": "driver",
+        "pin": "VM",
+        "pin_kind": "power",
+        "voltage_v": 7.4,
+        "net": "NC",
+        "signal": "Unconnected",
+        "connected": false,
+        "destinations": [],
+        "wire_color": "gray",
+        "wire_gauge_awg": 26
+      },
+      {
+        "ref": "U2",
+        "part": "MG996R High-Torque Servo",
+        "role": "driver",
+        "pin": "GND",
+        "pin_kind": "ground",
+        "voltage_v": 0,
+        "net": "NC",
+        "signal": "Unconnected",
+        "connected": false,
+        "destinations": [],
+        "wire_color": "gray",
+        "wire_gauge_awg": 26
+      },
+      {
+        "ref": "U2",
+        "part": "MG996R High-Torque Servo",
+        "role": "driver",
+        "pin": "PWMA",
+        "pin_kind": "pwm",
+        "voltage_v": 3.3,
+        "net": "DRV_PWMA",
+        "signal": "Channel A PWM command",
+        "connected": true,
+        "destinations": [
+          {
+            "ref": "U1",
+            "pin": "D18 / PWMA",
+            "net": "DRV_PWMA",
+            "signal": "Channel A PWM command",
+            "kind": "motor",
+            "connector": "Header"
+          }
+        ],
+        "wire_color": "yellow",
+        "wire_gauge_awg": 26
+      },
+      {
+        "ref": "U2",
+        "part": "MG996R High-Torque Servo",
+        "role": "driver",
+        "pin": "PWMB",
+        "pin_kind": "pwm",
+        "voltage_v": 3.3,
+        "net": "DRV_PWMB",
+        "signal": "Channel B PWM command",
+        "connected": true,
+        "destinations": [
+          {
+            "ref": "U1",
+            "pin": "D19 / PWMB",
+            "net": "DRV_PWMB",
+            "signal": "Channel B PWM command",
+            "kind": "motor",
+            "connector": "Header"
+          }
+        ],
+        "wire_color": "blue",
+        "wire_gauge_awg": 26
+      },
+      {
+        "ref": "S1",
+        "part": "TF-Luna LiDAR",
+        "role": "sensor",
+        "pin": "VCC",
+        "pin_kind": "power",
+        "voltage_v": 5,
+        "net": "V5_REG",
+        "signal": "Sensor 5V rail",
+        "connected": true,
+        "destinations": [
+          {
+            "ref": "VR1",
+            "pin": "OUT+",
+            "net": "V5_REG",
+            "signal": "Sensor 5V rail",
+            "kind": "power",
+            "connector": "Dupont"
+          }
+        ],
+        "wire_color": "orange",
+        "wire_gauge_awg": 24
+      },
+      {
+        "ref": "S1",
+        "part": "TF-Luna LiDAR",
+        "role": "sensor",
+        "pin": "GND",
+        "pin_kind": "ground",
+        "voltage_v": 0,
+        "net": "NC",
+        "signal": "Unconnected",
+        "connected": false,
+        "destinations": [],
+        "wire_color": "gray",
+        "wire_gauge_awg": 26
+      },
+      {
+        "ref": "S1",
+        "part": "TF-Luna LiDAR",
+        "role": "sensor",
+        "pin": "TRIG",
+        "pin_kind": "gpio",
+        "voltage_v": 3.3,
+        "net": "SNS_TRIG",
+        "signal": "Sensor trigger pulse",
+        "connected": true,
+        "destinations": [
+          {
+            "ref": "U1",
+            "pin": "D4 / TRIG",
+            "net": "SNS_TRIG",
+            "signal": "Sensor trigger pulse",
+            "kind": "signal",
+            "connector": "Header"
+          }
+        ],
+        "wire_color": "green",
+        "wire_gauge_awg": 26
+      },
+      {
+        "ref": "S1",
+        "part": "TF-Luna LiDAR",
+        "role": "sensor",
+        "pin": "ECHO",
+        "pin_kind": "gpio",
+        "voltage_v": 3.3,
+        "net": "SNS_ECHO",
+        "signal": "Echo return (level-shifted)",
+        "connected": true,
+        "destinations": [
+          {
+            "ref": "U1",
+            "pin": "D5 / ECHO",
+            "net": "SNS_ECHO",
+            "signal": "Echo return (level-shifted)",
+            "kind": "signal",
+            "connector": "Header"
+          }
+        ],
+        "wire_color": "white",
+        "wire_gauge_awg": 26
+      }
+    ],
+    "power_budget": {
+      "supply_voltage_v": 7.4,
+      "peak_current_ma": 2080,
+      "typical_current_ma": 470,
+      "recommended_supply_ma": 3000,
+      "margin_percent": 44,
+      "usable_capacity_mah": 1760,
+      "estimated_runtime_min": 112
+    },
+    "power_rails": [
+      {
+        "name": "VBAT_7V4",
+        "voltage_v": 7.4,
+        "peak_current_ma": 4000,
+        "source_ref": "BT1",
+        "notes": "Main 2S fused battery rail"
+      },
+      {
+        "name": "V5_REG",
+        "voltage_v": 5,
+        "peak_current_ma": 3000,
+        "source_ref": "VR1",
+        "notes": "Regulated buck output for MCU & sensors"
+      }
+    ],
+    "pin_map": {
+      "TRIG_PIN": "4",
+      "ECHO_PIN": "5",
+      "PWM_A_PIN": "18",
+      "PWM_B_PIN": "19"
+    },
+    "issues": [
+      {
+        "code": "LEVEL_SHIFT_ECHO",
+        "severity": "warning",
+        "message": "Verify 5V sensor echo line passes through a 1k/2k divider before hitting 3.3V GPIO.",
+        "refs": [
+          "U1",
+          "S1"
+        ],
+        "remediation": "Insert 1kΩ series + 2kΩ pull-down on ECHO pin."
+      }
+    ],
+    "safety_checks": [
+      "Confirm LM2596 output reads 5.00V ±0.1V before plugging in the controller.",
+      "Check continuity between V5_REG and GND (> 1 kΩ) prior to connecting the LiPo pack.",
+      "Confirm inline 5A fuse sits on the positive battery lead."
+    ],
+    "warnings": [
+      "Breadboard jumper wires are rated for signal lines only; use 18–20 AWG silicone wire for battery and motor leads."
+    ],
+    "wiring_steps": [
+      "Solder XT60 + 5A fuse to battery harness and feed LM2596 IN+/IN-.",
+      "Dial buck trimpot to 5.00V under a 100mA dummy load.",
+      "Connect star ground bus across VR1, controller, driver, and sensors.",
+      "Wire PWM channels (D18, D19) and sensor trigger/echo lines (D4, D5)."
+    ],
+    "design_notes": [
+      "Generated for Patio Scout (ESP32 DevKit)."
+    ],
+    "library_version": "2026.1"
+  },
+  "bom": {
+    "bill_of_materials": [
+      {
+        "role": "controller",
+        "category": "controller",
+        "quantity": 1,
+        "required": true,
+        "rationale": "Fast, deterministic control for PID and multi-sensor loops.",
+        "selection": {
+          "name": "STM32F411 Black Pill",
+          "manufacturer": "STMicroelectronics",
+          "model_number": "F411-BLACK-PILL",
+          "category": "controller",
+          "specs": {
+            "logic": "3.3 V",
+            "io": "48 GPIO",
+            "clock": "100 MHz",
+            "logic_voltage_v": 3.3
+          },
+          "price_jod": "12.39",
+          "supplier": "Albayraq budget-matched catalog",
+          "supplier_url": "https://www.temu.com/search_result.html?search_key=STMicroelectronics%20F411-BLACK-PILL",
+          "availability": "in_stock",
+          "compatibility_notes": [
+            "Use STM32CubeProgrammer; check 5 V tolerance per pin."
+          ],
+          "score": 0.78,
+          "offers": [
+            {
+              "store": "temu",
+              "label": "Temu",
+              "price_jod": "12.39",
+              "product_url": "https://www.temu.com/search_result.html?search_key=STMicroelectronics%20F411-BLACK-PILL",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "aliexpress",
+              "label": "AliExpress",
+              "price_jod": "13.65",
+              "product_url": "https://www.aliexpress.com/w/wholesale-stm32f411-black-pill.html",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "mikroelectron",
+              "label": "MikroElectron",
+              "price_jod": "19.53",
+              "product_url": "https://mikroelectron.com/search?q=STMicroelectronics%20F411-BLACK-PILL",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "waslleh",
+              "label": "Waslleh",
+              "price_jod": "21.00",
+              "product_url": "https://waslleh.com/?s=STMicroelectronics%20F411-BLACK-PILL",
+              "availability": "low_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "ghanimjo",
+              "label": "Ghanim Jo",
+              "price_jod": "22.89",
+              "product_url": "https://ghanimjo.com/?s=STMicroelectronics%20F411-BLACK-PILL",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "amazon",
+              "label": "Amazon",
+              "price_jod": "25.41",
+              "product_url": "https://www.amazon.com/s?k=STMicroelectronics%20F411-BLACK-PILL",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            }
+          ],
+          "cheapest_store": "temu",
+          "cheapest_price_jod": "12.39",
+          "selection_tier": "performance",
+          "performance_note": "Fast, deterministic control for PID and multi-sensor loops.",
+          "owned": false
+        },
+        "owned": false,
+        "owned_quantity": 0,
+        "purchase_quantity": 1,
+        "budget_fit": "performance",
+        "upgrade_note": ""
+      },
+      {
+        "role": "motor_driver",
+        "category": "motor_driver",
+        "quantity": 1,
+        "required": true,
+        "rationale": "Compact and efficient for N20-class motors.",
+        "selection": {
+          "name": "DRV8833 Dual H-Bridge",
+          "manufacturer": "Texas Instruments",
+          "model_number": "DRV8833",
+          "category": "motor_driver",
+          "specs": {
+            "current": "1.5 A/channel",
+            "voltage": "2.7–10.8 V",
+            "logic_voltage_v": 3.3
+          },
+          "price_jod": "3.60",
+          "supplier": "Albayraq budget-matched catalog",
+          "supplier_url": "https://www.temu.com/search_result.html?search_key=Texas%20Instruments%20DRV8833",
+          "availability": "in_stock",
+          "compatibility_notes": [
+            "Add a 100 nF capacitor across each motor."
+          ],
+          "score": 0.78,
+          "offers": [
+            {
+              "store": "temu",
+              "label": "Temu",
+              "price_jod": "3.60",
+              "product_url": "https://www.temu.com/search_result.html?search_key=Texas%20Instruments%20DRV8833",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "aliexpress",
+              "label": "AliExpress",
+              "price_jod": "3.97",
+              "product_url": "https://www.aliexpress.com/w/wholesale-drv8833-dual-h-bridge.html",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "mikroelectron",
+              "label": "MikroElectron",
+              "price_jod": "5.70",
+              "product_url": "https://mikroelectron.com/search?q=Texas%20Instruments%20DRV8833",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "waslleh",
+              "label": "Waslleh",
+              "price_jod": "6.14",
+              "product_url": "https://waslleh.com/?s=Texas%20Instruments%20DRV8833",
+              "availability": "low_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "ghanimjo",
+              "label": "Ghanim Jo",
+              "price_jod": "6.70",
+              "product_url": "https://ghanimjo.com/?s=Texas%20Instruments%20DRV8833",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "amazon",
+              "label": "Amazon",
+              "price_jod": "7.44",
+              "product_url": "https://www.amazon.com/s?k=Texas%20Instruments%20DRV8833",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            }
+          ],
+          "cheapest_store": "temu",
+          "cheapest_price_jod": "3.60",
+          "selection_tier": "balanced",
+          "performance_note": "Compact and efficient for N20-class motors.",
+          "owned": false
+        },
+        "owned": false,
+        "owned_quantity": 0,
+        "purchase_quantity": 1,
+        "budget_fit": "balanced",
+        "upgrade_note": ""
+      },
+      {
+        "role": "drive_motor",
+        "category": "drive_motor",
+        "quantity": 2,
+        "required": true,
+        "rationale": "Encoder feedback for velocity and odometry control.",
+        "selection": {
+          "name": "5203 12 V Encoder Motor",
+          "manufacturer": "Generic",
+          "model_number": "5203-ENCODER",
+          "category": "drive_motor",
+          "specs": {
+            "speed": "300 RPM",
+            "torque": "18 kg·cm",
+            "encoder": "11 CPR",
+            "logic_voltage_v": 3.3
+          },
+          "price_jod": "20.74",
+          "supplier": "Albayraq budget-matched catalog",
+          "supplier_url": "https://www.temu.com/search_result.html?search_key=Generic%205203-ENCODER",
+          "availability": "in_stock",
+          "compatibility_notes": [
+            "Use quadrature decoding; keep encoder wires shielded."
+          ],
+          "score": 0.78,
+          "offers": [
+            {
+              "store": "temu",
+              "label": "Temu",
+              "price_jod": "20.74",
+              "product_url": "https://www.temu.com/search_result.html?search_key=Generic%205203-ENCODER",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "aliexpress",
+              "label": "AliExpress",
+              "price_jod": "22.78",
+              "product_url": "https://www.aliexpress.com/w/wholesale-5203-12-v-encoder-motor.html",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "mikroelectron",
+              "label": "MikroElectron",
+              "price_jod": "32.30",
+              "product_url": "https://mikroelectron.com/search?q=Generic%205203-ENCODER",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "waslleh",
+              "label": "Waslleh",
+              "price_jod": "34.68",
+              "product_url": "https://waslleh.com/?s=Generic%205203-ENCODER",
+              "availability": "low_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "ghanimjo",
+              "label": "Ghanim Jo",
+              "price_jod": "37.74",
+              "product_url": "https://ghanimjo.com/?s=Generic%205203-ENCODER",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "amazon",
+              "label": "Amazon",
+              "price_jod": "41.82",
+              "product_url": "https://www.amazon.com/s?k=Generic%205203-ENCODER",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            }
+          ],
+          "cheapest_store": "temu",
+          "cheapest_price_jod": "20.74",
+          "selection_tier": "performance",
+          "performance_note": "Encoder feedback for velocity and odometry control.",
+          "owned": false
+        },
+        "owned": false,
+        "owned_quantity": 0,
+        "purchase_quantity": 2,
+        "budget_fit": "performance",
+        "upgrade_note": ""
+      },
+      {
+        "role": "distance_sensor",
+        "category": "sensor",
+        "quantity": 1,
+        "required": true,
+        "rationale": "Accurate outdoor-capable ranging for mapping.",
+        "selection": {
+          "name": "TF-Luna LiDAR",
+          "manufacturer": "Benewake",
+          "model_number": "TF-LUNA",
+          "category": "sensor",
+          "specs": {
+            "range": "8 m",
+            "bus": "UART / I²C",
+            "logic_voltage_v": 3.3
+          },
+          "price_jod": "17.16",
+          "supplier": "Albayraq budget-matched catalog",
+          "supplier_url": "https://www.temu.com/search_result.html?search_key=Benewake%20TF-LUNA",
+          "availability": "in_stock",
+          "compatibility_notes": [
+            "Avoid direct sunlight into the receiver."
+          ],
+          "score": 0.78,
+          "offers": [
+            {
+              "store": "temu",
+              "label": "Temu",
+              "price_jod": "17.16",
+              "product_url": "https://www.temu.com/search_result.html?search_key=Benewake%20TF-LUNA",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "aliexpress",
+              "label": "AliExpress",
+              "price_jod": "18.72",
+              "product_url": "https://www.aliexpress.com/w/wholesale-tf-luna-lidar.html",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "mikroelectron",
+              "label": "MikroElectron",
+              "price_jod": "26.00",
+              "product_url": "https://mikroelectron.com/search?q=Benewake%20TF-LUNA",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "waslleh",
+              "label": "Waslleh",
+              "price_jod": "27.82",
+              "product_url": "https://waslleh.com/?s=Benewake%20TF-LUNA",
+              "availability": "low_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "ghanimjo",
+              "label": "Ghanim Jo",
+              "price_jod": "30.16",
+              "product_url": "https://ghanimjo.com/?s=Benewake%20TF-LUNA",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "amazon",
+              "label": "Amazon",
+              "price_jod": "33.28",
+              "product_url": "https://www.amazon.com/s?k=Benewake%20TF-LUNA",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            }
+          ],
+          "cheapest_store": "temu",
+          "cheapest_price_jod": "17.16",
+          "selection_tier": "performance",
+          "performance_note": "Accurate outdoor-capable ranging for mapping.",
+          "owned": false
+        },
+        "owned": false,
+        "owned_quantity": 0,
+        "purchase_quantity": 1,
+        "budget_fit": "performance",
+        "upgrade_note": ""
+      },
+      {
+        "role": "servo",
+        "category": "servo",
+        "quantity": 1,
+        "required": true,
+        "rationale": "Strong standard servo for arms and walkers.",
+        "selection": {
+          "name": "MG996R High-Torque Servo",
+          "manufacturer": "TowerPro",
+          "model_number": "MG996R",
+          "category": "servo",
+          "specs": {
+            "torque": "10 kg·cm",
+            "voltage": "4.8–7.2 V",
+            "logic_voltage_v": 3.3
+          },
+          "price_jod": "5.88",
+          "supplier": "Albayraq budget-matched catalog",
+          "supplier_url": "https://www.temu.com/search_result.html?search_key=TowerPro%20MG996R",
+          "availability": "in_stock",
+          "compatibility_notes": [
+            "Feed from a dedicated 5 V / 5 A buck, never the MCU."
+          ],
+          "score": 0.78,
+          "offers": [
+            {
+              "store": "temu",
+              "label": "Temu",
+              "price_jod": "5.88",
+              "product_url": "https://www.temu.com/search_result.html?search_key=TowerPro%20MG996R",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "aliexpress",
+              "label": "AliExpress",
+              "price_jod": "6.47",
+              "product_url": "https://www.aliexpress.com/w/wholesale-mg996r-high-torque-servo.html",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "mikroelectron",
+              "label": "MikroElectron",
+              "price_jod": "9.21",
+              "product_url": "https://mikroelectron.com/search?q=TowerPro%20MG996R",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "waslleh",
+              "label": "Waslleh",
+              "price_jod": "9.90",
+              "product_url": "https://waslleh.com/?s=TowerPro%20MG996R",
+              "availability": "low_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "ghanimjo",
+              "label": "Ghanim Jo",
+              "price_jod": "10.78",
+              "product_url": "https://ghanimjo.com/?s=TowerPro%20MG996R",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "amazon",
+              "label": "Amazon",
+              "price_jod": "11.96",
+              "product_url": "https://www.amazon.com/s?k=TowerPro%20MG996R",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            }
+          ],
+          "cheapest_store": "temu",
+          "cheapest_price_jod": "5.88",
+          "selection_tier": "balanced",
+          "performance_note": "Strong standard servo for arms and walkers.",
+          "owned": false
+        },
+        "owned": false,
+        "owned_quantity": 0,
+        "purchase_quantity": 1,
+        "budget_fit": "balanced",
+        "upgrade_note": ""
+      },
+      {
+        "role": "battery",
+        "category": "power",
+        "quantity": 1,
+        "required": true,
+        "rationale": "High current and a good runtime/weight balance.",
+        "selection": {
+          "name": "2S 7.4 V 2200 mAh LiPo",
+          "manufacturer": "Turnigy",
+          "model_number": "2S-2200",
+          "category": "power",
+          "specs": {
+            "voltage": "7.4 V",
+            "capacity": "2200 mAh",
+            "connector": "XT60",
+            "logic_voltage_v": 3.3
+          },
+          "price_jod": "11.34",
+          "supplier": "Albayraq budget-matched catalog",
+          "supplier_url": "https://www.temu.com/search_result.html?search_key=Turnigy%202S-2200",
+          "availability": "in_stock",
+          "compatibility_notes": [
+            "Always use a LiPo balance charger and a fused main lead."
+          ],
+          "score": 0.78,
+          "offers": [
+            {
+              "store": "temu",
+              "label": "Temu",
+              "price_jod": "11.34",
+              "product_url": "https://www.temu.com/search_result.html?search_key=Turnigy%202S-2200",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "aliexpress",
+              "label": "AliExpress",
+              "price_jod": "12.42",
+              "product_url": "https://www.aliexpress.com/w/wholesale-2s-7.4-v-2200-mah-lipo.html",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "mikroelectron",
+              "label": "MikroElectron",
+              "price_jod": "17.46",
+              "product_url": "https://mikroelectron.com/search?q=Turnigy%202S-2200",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "waslleh",
+              "label": "Waslleh",
+              "price_jod": "18.72",
+              "product_url": "https://waslleh.com/?s=Turnigy%202S-2200",
+              "availability": "low_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "ghanimjo",
+              "label": "Ghanim Jo",
+              "price_jod": "20.34",
+              "product_url": "https://ghanimjo.com/?s=Turnigy%202S-2200",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "amazon",
+              "label": "Amazon",
+              "price_jod": "22.50",
+              "product_url": "https://www.amazon.com/s?k=Turnigy%202S-2200",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            }
+          ],
+          "cheapest_store": "temu",
+          "cheapest_price_jod": "11.34",
+          "selection_tier": "balanced",
+          "performance_note": "High current and a good runtime/weight balance.",
+          "owned": false
+        },
+        "owned": false,
+        "owned_quantity": 0,
+        "purchase_quantity": 1,
+        "budget_fit": "balanced",
+        "upgrade_note": ""
+      },
+      {
+        "role": "regulator",
+        "category": "power",
+        "quantity": 1,
+        "required": true,
+        "rationale": "Compact buck module for small builds.",
+        "selection": {
+          "name": "MP1584 5 V 3 A Buck",
+          "manufacturer": "MPS",
+          "model_number": "MP1584",
+          "category": "power",
+          "specs": {
+            "output": "5 V",
+            "current": "3 A",
+            "logic_voltage_v": 3.3
+          },
+          "price_jod": "2.21",
+          "supplier": "Albayraq budget-matched catalog",
+          "supplier_url": "https://www.temu.com/search_result.html?search_key=MPS%20MP1584",
+          "availability": "in_stock",
+          "compatibility_notes": [
+            "Not ideal for high servo current spikes."
+          ],
+          "score": 0.78,
+          "offers": [
+            {
+              "store": "temu",
+              "label": "Temu",
+              "price_jod": "2.21",
+              "product_url": "https://www.temu.com/search_result.html?search_key=MPS%20MP1584",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "aliexpress",
+              "label": "AliExpress",
+              "price_jod": "2.41",
+              "product_url": "https://www.aliexpress.com/w/wholesale-mp1584-5-v-3-a-buck.html",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "mikroelectron",
+              "label": "MikroElectron",
+              "price_jod": "3.37",
+              "product_url": "https://mikroelectron.com/search?q=MPS%20MP1584",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "waslleh",
+              "label": "Waslleh",
+              "price_jod": "3.60",
+              "product_url": "https://waslleh.com/?s=MPS%20MP1584",
+              "availability": "low_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "ghanimjo",
+              "label": "Ghanim Jo",
+              "price_jod": "3.91",
+              "product_url": "https://ghanimjo.com/?s=MPS%20MP1584",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "amazon",
+              "label": "Amazon",
+              "price_jod": "4.32",
+              "product_url": "https://www.amazon.com/s?k=MPS%20MP1584",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            }
+          ],
+          "cheapest_store": "temu",
+          "cheapest_price_jod": "2.21",
+          "selection_tier": "entry",
+          "performance_note": "Compact buck module for small builds.",
+          "owned": false
+        },
+        "owned": false,
+        "owned_quantity": 0,
+        "purchase_quantity": 1,
+        "budget_fit": "entry",
+        "upgrade_note": ""
+      },
+      {
+        "role": "chassis",
+        "category": "structure",
+        "quantity": 1,
+        "required": true,
+        "rationale": "Quick-start chassis for line followers and small bots.",
+        "selection": {
+          "name": "2WD Acrylic Chassis Kit",
+          "manufacturer": "Generic",
+          "model_number": "CHASSIS-2WD",
+          "category": "structure",
+          "specs": {
+            "size": "140 × 95 mm",
+            "material": "acrylic",
+            "logic_voltage_v": 3.3
+          },
+          "price_jod": "3.30",
+          "supplier": "Albayraq budget-matched catalog",
+          "supplier_url": "https://www.temu.com/search_result.html?search_key=Generic%20CHASSIS-2WD",
+          "availability": "in_stock",
+          "compatibility_notes": [
+            "Acrylic cracks under impact; add standoffs."
+          ],
+          "score": 0.78,
+          "offers": [
+            {
+              "store": "temu",
+              "label": "Temu",
+              "price_jod": "3.30",
+              "product_url": "https://www.temu.com/search_result.html?search_key=Generic%20CHASSIS-2WD",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "aliexpress",
+              "label": "AliExpress",
+              "price_jod": "3.63",
+              "product_url": "https://www.aliexpress.com/w/wholesale-2wd-acrylic-chassis-kit.html",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "mikroelectron",
+              "label": "MikroElectron",
+              "price_jod": "5.17",
+              "product_url": "https://mikroelectron.com/search?q=Generic%20CHASSIS-2WD",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "waslleh",
+              "label": "Waslleh",
+              "price_jod": "5.56",
+              "product_url": "https://waslleh.com/?s=Generic%20CHASSIS-2WD",
+              "availability": "low_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "ghanimjo",
+              "label": "Ghanim Jo",
+              "price_jod": "6.05",
+              "product_url": "https://ghanimjo.com/?s=Generic%20CHASSIS-2WD",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            },
+            {
+              "store": "amazon",
+              "label": "Amazon",
+              "price_jod": "6.71",
+              "product_url": "https://www.amazon.com/s?k=Generic%20CHASSIS-2WD",
+              "availability": "in_stock",
+              "is_estimate": true,
+              "note": "Curated JOD estimate; confirm live price and stock before ordering."
+            }
+          ],
+          "cheapest_store": "temu",
+          "cheapest_price_jod": "3.30",
+          "selection_tier": "entry",
+          "performance_note": "Quick-start chassis for line followers and small bots.",
+          "owned": false
+        },
+        "owned": false,
+        "owned_quantity": 0,
+        "purchase_quantity": 1,
+        "budget_fit": "entry",
+        "upgrade_note": ""
+      }
+    ],
+    "unresolved_requirements": [],
+    "compatibility_notes": [
+      "All selected components share a common star ground and regulated 5V rail.",
+      "Every part is priced at the cheapest selected-store JOD offer.",
+      "No owned parts were declared for this build."
+    ],
+    "total_estimated_jod": "97.36",
+    "total_purchase_jod": "97.36",
+    "total_owned_value_jod": "0.00",
+    "selected_shops": [
+      "temu",
+      "mikroelectron",
+      "waslleh",
+      "amazon",
+      "aliexpress",
+      "ghanimjo"
+    ],
+    "currency": "JOD",
+    "budget_tier": "maker",
+    "build_strategy": "balanced",
+    "budget_max_jod": "106.35",
+    "unlocked_features": [
+      "360° scan sweep",
+      "Bump-free path planning",
+      "Telemetry-ready controller",
+      "ESP32 / STM32 control",
+      "Encoder feedback",
+      "Wi-Fi or radio telemetry"
+    ],
+    "upgrade_paths": [
+      "Reach 160 JD (Advanced) to unlock: Camera or LiDAR, Metal chassis / armor, High-torque servos."
+    ],
+    "sources": [
+      "Albayraq Curated Library v2026.1"
+    ]
+  },
+  "total_estimated_jod": 97.36,
+  "export_formats": [
+    {
+      "format": "kicad-schematic",
+      "label": "KiCad schematic",
+      "filename": "patio-scout.kicad_sch",
+      "media_type": "text/plain",
+      "description": "Self-contained KiCad schematic"
+    },
+    {
+      "format": "kicad-netlist",
+      "label": "KiCad / EasyEDA netlist",
+      "filename": "patio-scout.net",
+      "media_type": "text/plain",
+      "description": "S-expression netlist"
+    },
+    {
+      "format": "pinout-csv",
+      "label": "Full pinout",
+      "filename": "pinout.csv",
+      "media_type": "text/csv",
+      "description": "Every physical pin and destination"
+    },
+    {
+      "format": "wiring-csv",
+      "label": "Wiring table",
+      "filename": "wiring.csv",
+      "media_type": "text/csv",
+      "description": "Net-by-net connection list"
+    },
+    {
+      "format": "bom-csv",
+      "label": "BOM CSV",
+      "filename": "bom.csv",
+      "media_type": "text/csv",
+      "description": "Bill of materials"
+    },
+    {
+      "format": "markdown",
+      "label": "Build guide",
+      "filename": "wiring-guide.md",
+      "media_type": "text/markdown",
+      "description": "Markdown wiring checklist"
+    },
+    {
+      "format": "json",
+      "label": "Raw JSON",
+      "filename": "electrical.json",
+      "media_type": "application/json",
+      "description": "Full electrical contract"
+    }
+  ]
+}

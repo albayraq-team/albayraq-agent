@@ -1,0 +1,340 @@
+// Request understanding for the Albayraq agent.
+//
+// Turns a shop request written in Jordanian Arabic, English or a mix of both
+// ("بدي روبوت متبع خط بأقل من 60 دينار") into a structured goal: robot type,
+// budget ceiling in JOD, extra capabilities, and what is still missing.
+// Deterministic so it works without an API key and can be unit-tested.
+
+import type { RobotType } from '../src/types.ts';
+
+export const USD_TO_JOD = 0.709;
+
+export interface Understanding {
+  robot_type: RobotType | null;
+  budget_jod: number | null;
+  budget_source: 'jod' | 'usd' | 'number' | null;
+  extras: {
+    bluetooth: boolean;
+    wifi: boolean;
+    camera: boolean;
+    graduation_project: boolean;
+  };
+  owned_hints: string[];
+  /** Extra subsystems the request implies (e.g. a pump for watering). */
+  extra_roles: string[];
+  /** Set when the request is not a robot at all (laptop, phone…). */
+  out_of_scope: boolean;
+  /** Human-readable assumptions the agent made instead of asking. */
+  assumptions_ar: string[];
+  assumptions_en: string[];
+  matched_keywords: string[];
+  language: 'ar' | 'en' | 'mixed';
+  confidence: number;
+  missing: Array<'budget' | 'robot_type'>;
+  question_ar: string | null;
+  question_en: string | null;
+}
+
+const AR_DIGITS: Record<string, string> = {
+  '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
+  '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4', '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9',
+};
+
+/** Normalise Arabic spelling variants so keyword matching is forgiving. */
+export function normalize(input: string): string {
+  return input
+    .replace(/[٠-٩۰-۹]/g, (d) => AR_DIGITS[d] ?? d)
+    .replace(/٫/g, '.')
+    .replace(/[ً-ٰٟـ]/g, '') // tashkeel + tatweel
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/ؤ/g, 'و')
+    .replace(/ئ/g, 'ي')
+    .replace(/[،؛؟]/g, ' ')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Spoken Jordanian number words (normalised spelling).
+const UNITS: Record<string, number> = {
+  واحد: 1, اثنين: 2, اتنين: 2, ثلاث: 3, ثلاثه: 3, تلات: 3, تلاته: 3, اربع: 4, اربعه: 4,
+  خمس: 5, خمسه: 5, ست: 6, سته: 6, سبع: 7, سبعه: 7, ثمان: 8, ثمانيه: 8, تمن: 8, تمانيه: 8,
+  تسع: 9, تسعه: 9, عشر: 10, عشره: 10,
+};
+const TENS: Record<string, number> = {
+  عشرين: 20, ثلاثين: 30, تلاتين: 30, اربعين: 40, خمسين: 50, ستين: 60, سبعين: 70,
+  ثمانين: 80, تمانين: 80, تسعين: 90,
+};
+const BIG: Record<string, number> = { الف: 1000, ألف: 1000, الفين: 2000, مليون: 1000000 };
+
+const HUNDREDS: Record<string, number> = {
+  ميه: 100, مية: 100, مئه: 100, مايه: 100, ميتين: 200, مئتين: 200, ثلثميه: 300, تلتميه: 300,
+  اربعميه: 400, خمسميه: 500,
+};
+
+/** Replace spelled-out numbers ("خمسه وعشرين", "ميه وخمسين") with digits. */
+export function wordsToDigits(text: string): string {
+  const tokens = text.split(' ');
+  const out: string[] = [];
+  let i = 0;
+  // Strip attached prefixes: "وخمسين", "بخمسين", "بميه".
+  const bare = (raw: string) => raw.replace(/^(?:و|ب|وب)(?=\S{3,})/, '');
+  const valueOf = (raw: string): number | null => {
+    const w = bare(raw);
+    if (w in BIG) return BIG[w];
+    if (w in HUNDREDS) return HUNDREDS[w];
+    if (w in TENS) return TENS[w];
+    if (w in UNITS) return UNITS[w];
+    return null;
+  };
+  while (i < tokens.length) {
+    const first = valueOf(tokens[i]);
+    // A bare unit word ("ست", "سبع") is too ambiguous on its own; only start
+    // a number on hundreds/tens, or on a unit followed by "و<tens>".
+    const startsCompound =
+      first !== null &&
+      (bare(tokens[i]) in BIG ||
+        bare(tokens[i]) in HUNDREDS ||
+        bare(tokens[i]) in TENS ||
+        (i + 1 < tokens.length && tokens[i + 1].startsWith('و') && valueOf(tokens[i + 1]) !== null));
+    if (!startsCompound || first === null) {
+      out.push(tokens[i]);
+      i += 1;
+      continue;
+    }
+    let total = first;
+    let j = i + 1;
+    while (j < tokens.length && tokens[j].startsWith('و') && valueOf(tokens[j]) !== null) {
+      total += valueOf(tokens[j]) as number;
+      j += 1;
+    }
+    out.push(String(total));
+    i = j;
+  }
+  return out.join(' ');
+}
+
+const TYPE_KEYWORDS: Array<[RobotType, string[]]> = [
+  ['sumo_robot', ['سومو', 'sumo']],
+  ['robot_fight', ['قتال', 'مصارعه', 'معارك', 'حلبه', 'combat', 'robot fight', 'battlebot']],
+  ['maze_solver', ['متاهه', 'maze', 'micromouse']],
+  ['soccer_bot', ['كره قدم', 'كوره', 'فوتبول', 'soccer', 'football']],
+  ['line_follower', ['متبع خط', 'يتبع خط', 'يتبع الخط', 'بيتبع الخط', 'متتبع خط', 'تتبع الخط', 'تتبع خط', 'لاحق خط', 'يمشي على الخط', 'بيمشي على الخط', 'الخط الاسود', 'خط اسود', 'line follow', 'line-follow']],
+  ['obstacle_avoider', ['يبعد عن', 'بيبعد عن', 'بعد عن الحيط', 'تجنب العوائق', 'يتجنب', 'بيتجنب', 'عوائق', 'الحيطان', 'حيطان', 'الحيط', 'obstacle', 'avoid']],
+  ['rc_car', ['بتتحكم فيها من التلفون', 'من التلفون', 'من الموبايل', 'من الجوال', 'بالتلفون', 'بالموبايل', 'بالجوال', 'بلوتوث', 'سياره تحكم', 'سياره ريموت', 'rc car', 'phone control', 'bluetooth car']],
+  ['robot_arm', ['ذراع', 'دراع', 'ايد روبوت', 'ايد اليه', 'robot arm', 'robotic arm', 'gripper']],
+  ['balancing_bot', ['توازن', 'بيتوازن', 'متوازن', 'balanc']],
+  ['drone', ['درون', 'طائره', 'طياره', 'كوادكوبتر', 'drone', 'quadcopter']],
+  ['hexapod', ['سته ارجل', '6 ارجل', 'عنكبوت', 'hexapod']],
+  ['quadruped', ['اربع ارجل', '4 ارجل', 'كلب روبوت', 'quadruped', 'robot dog']],
+  ['underwater_rov', ['تحت الماي', 'تحت الميه', 'تحت الماء', 'غواصه', 'مسبح', 'underwater', 'rov']],
+  ['camera_tracker', ['يلحق الوان', 'تتبع لون', 'يتعرف على', 'رؤيه', 'vision', 'face track', 'object track']],
+  ['delivery_robot', ['توصيل', 'يوصل', 'بيوصل', 'ينقل اغراض', 'delivery']],
+  ['fire_fighter', ['حريق', 'اطفاء', 'يطفي', 'بيطفي', 'لهب', 'نار', 'fire', 'flame']],
+  ['solar_bot', ['شمسي', 'طاقه شمسيه', 'solar']],
+  ['humanoid', ['بشري', 'انسان الي', 'هيومنويد', 'humanoid', 'biped']],
+  ['rover', ['روفر', 'استكشاف', 'تضاريس', 'رباعي الدفع', 'اربع عجلات', 'rover', '4wd']],
+];
+
+// Capabilities that add a subsystem on top of the chosen base robot.
+const CAPABILITIES: Array<{ role: string; words: string[]; ar: string; en: string }> = [
+  { role: 'pump', words: ['يسقي', 'بيسقي', 'سقايه', 'ري', 'زرع', 'الزرع', 'نباتات', 'مضخه', 'water', 'watering', 'plants', 'pump'], ar: 'مضخة مي للسقاية', en: 'a water pump for watering' },
+  { role: 'servo', words: ['يرسم', 'بيرسم', 'رسم', 'قلم', 'draw', 'drawing', 'pen', 'plotter'], ar: 'سيرفو يرفع وينزّل القلم', en: 'a servo to lift and lower the pen' },
+  { role: 'camera', words: ['كاميرا', 'كاميره', 'تصوير', 'camera', 'vision'], ar: 'كاميرا', en: 'a camera' },
+  { role: 'gripper', words: ['يمسك', 'بيمسك', 'يلقط', 'ماسكه', 'gripper', 'grab', 'pick up'], ar: 'ماسكة', en: 'a gripper' },
+  { role: 'flame_sensor', words: ['لهب', 'نار', 'flame'], ar: 'حساس لهب', en: 'a flame sensor' },
+];
+
+const MOVES = ['يتحرك', 'بيتحرك', 'يمشي', 'بيمشي', 'يلف', 'ينظف', 'بينظف', 'تنظيف', 'يكنس', 'يدور', 'عجلات', 'move', 'moves', 'drive', 'drives', 'wheels', 'clean', 'cleaning', 'patrol', 'mobile'];
+const ROBOT_WORDS = ['روبوت', 'روبوتات', 'ربوت', 'robot', 'bot', 'اشي يتحرك', 'جهاز يتحرك'];
+const NOT_ROBOT = ['لابتوب', 'لاب توب', 'كمبيوتر', 'حاسوب', 'تلفون جديد', 'موبايل جديد', 'شاشه', 'سماعات', 'laptop', 'computer', 'pc', 'monitor', 'headphones', 'printer'];
+
+const BLUETOOTH = ['بلوتوث', 'تلفون', 'موبايل', 'جوال', 'هاتف', 'bluetooth', 'phone', 'mobile', 'app'];
+const WIFI = ['واي فاي', 'وايفاي', 'انترنت', 'wifi', 'wi-fi', 'iot'];
+const CAMERA = ['كاميرا', 'كاميره', 'camera'];
+const GRADUATION = ['مشروع تخرج', 'تخرج', 'graduation'];
+const CAR_WORDS = ['سياره', 'سيارة', 'عربايه', 'عربيه', 'كار', 'car'];
+
+const OWNED_PATTERNS: Array<[string, string[]]> = [
+  ['controller', ['عندي اردوينو', 'معي اردوينو', 'عندي arduino', 'i have an arduino', 'already have an arduino']],
+  ['battery', ['عندي بطاريه', 'معي بطاريه', 'عندي بطاريات', 'i have a battery']],
+  ['drive_motor', ['عندي ماتورات', 'عندي موتورات', 'عندي محركات', 'i have motors']],
+  ['chassis', ['عندي شاسيه', 'عندي هيكل', 'i have a chassis']],
+];
+
+const BUDGET_CUES = [
+  'ميزانيه', 'ميزانيتي', 'الميزانيه', 'بحدود', 'حدود', 'باقل من', 'اقل من', 'تحت', 'ما يزيد عن',
+  'ما بدي ادفع اكثر من', 'اكثر اشي', 'لحد', 'budget', 'under', 'below', 'less than', 'max', 'up to',
+];
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const phraseCache = new Map<string, RegExp>();
+
+/**
+ * Whole-word phrase match. Arabic words may carry the usual attached prefixes
+ * (و، ب، ل، ف، ال، بال، وال، لل) and short suffixes; English words may continue
+ * ("balanc" matches "balancing"). This keeps "نار" from matching inside "دينار".
+ */
+function phraseRegex(word: string): RegExp {
+  const cached = phraseCache.get(word);
+  if (cached) return cached;
+  const w = normalize(word);
+  const isLatin = /^[a-z0-9 \-]+$/.test(w);
+  const body = escapeRegex(w);
+  const re = isLatin
+    ? new RegExp(`(^|[^a-z0-9])${body}`)
+    : new RegExp(`(^|[^\\u0600-\\u06FF])(?:و|ف)?(?:ب|ل|ك)?(?:ال|ل)?${body}(?:ه|ي|ها|ات|ين|ك|كم)?(?=$|[^\\u0600-\\u06FF])`);
+  phraseCache.set(word, re);
+  return re;
+}
+
+function containsAny(text: string, words: string[]): string[] {
+  return words.filter((w) => phraseRegex(w).test(text));
+}
+
+function detectLanguage(raw: string): 'ar' | 'en' | 'mixed' {
+  const arabic = (raw.match(/[؀-ۿ]/g) ?? []).length;
+  const latin = (raw.match(/[a-zA-Z]/g) ?? []).length;
+  if (arabic && latin > 6) return 'mixed';
+  return arabic ? 'ar' : 'en';
+}
+
+/** Find the budget ceiling, preferring numbers tied to a currency or a budget cue. */
+export function extractBudget(text: string): { jod: number; source: 'jod' | 'usd' | 'number' } | null {
+  const t = wordsToDigits(normalize(text));
+  const currency =
+    /(\d+(?:\.\d+)?)\s*(دينار|دنانير|ليره|ليرات|jd|jod|ج\.?د|\$|دولار|usd|dollars?)|(\$)\s*(\d+(?:\.\d+)?)|(دينار|jd|jod)\s*(\d+(?:\.\d+)?)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = currency.exec(t))) {
+    const amount = Number(match[1] ?? match[4] ?? match[6]);
+    const unit = (match[2] ?? match[3] ?? match[5] ?? '').toLowerCase();
+    if (!(amount > 0)) continue;
+    const usd = unit === '$' || unit.startsWith('دولار') || unit.startsWith('usd') || unit.startsWith('dollar');
+    return usd ? { jod: Math.round(amount * USD_TO_JOD), source: 'usd' } : { jod: Math.round(amount), source: 'jod' };
+  }
+  // "... ب 50" / "بـ50" at the end of the request.
+  const tail = t.match(/(?:^|\s)بـ?\s*(\d+(?:\.\d+)?)\s*$/);
+  if (tail && Number(tail[1]) >= 5) return { jod: Math.round(Number(tail[1])), source: 'number' };
+  // "ميزانيتي 40", "باقل من 60", "budget 75": a cue followed closely by a number.
+  for (const cue of BUDGET_CUES) {
+    const idx = t.indexOf(normalize(cue));
+    if (idx === -1) continue;
+    const after = t.slice(idx, idx + cue.length + 24);
+    const num = after.match(/(\d+(?:\.\d+)?)/);
+    if (num && Number(num[1]) >= 5) return { jod: Math.round(Number(num[1])), source: 'number' };
+  }
+  return null;
+}
+
+export function understandRequest(raw: string): Understanding {
+  const text = normalize(raw);
+  const matched: string[] = [];
+
+  let bestType: RobotType | null = null;
+  let bestScore = 0;
+  for (const [type, words] of TYPE_KEYWORDS) {
+    const hits = containsAny(text, words);
+    // Longer phrases are stronger evidence than single short words.
+    const score = hits.reduce((sum, w) => sum + Math.min(3, 1 + w.split(' ').length * 0.5), 0);
+    if (score > bestScore) {
+      bestScore = score;
+      bestType = type;
+      matched.splice(0, matched.length, ...hits);
+    }
+  }
+
+  const bluetooth = containsAny(text, BLUETOOTH).length > 0;
+  const wifi = containsAny(text, WIFI).length > 0;
+  const camera = containsAny(text, CAMERA).length > 0;
+  const graduation = containsAny(text, GRADUATION).length > 0;
+  const mentionsCar = containsAny(text, CAR_WORDS).length > 0;
+
+  // "سيارة" + phone/Bluetooth is a phone-controlled car even without other cues.
+  if ((!bestType || bestType === 'rover') && mentionsCar && bluetooth) {
+    bestType = 'rc_car';
+    matched.push('car + phone');
+    bestScore = Math.max(bestScore, 2);
+  } else if (!bestType && mentionsCar) {
+    bestType = 'rc_car';
+    matched.push('car');
+    bestScore = 1;
+  }
+  // A generic "robot" with only Bluetooth control is still a phone car.
+  if (!bestType && bluetooth && /روبوت|robot/.test(text)) {
+    bestType = 'rc_car';
+    matched.push('robot + phone');
+    bestScore = 1;
+  }
+
+  // Extra subsystems implied by the wording.
+  const extra = CAPABILITIES.filter((c) => containsAny(text, c.words).length > 0);
+  const assumptions_ar: string[] = [];
+  const assumptions_en: string[] = [];
+  const mentionsRobot = containsAny(text, ROBOT_WORDS).length > 0;
+  const moves = containsAny(text, MOVES).length > 0;
+  const outOfScope = !mentionsRobot && containsAny(text, NOT_ROBOT).length > 0;
+
+  // A robot we have no archetype for: start from a general wheeled base and
+  // say so, instead of asking the owner to classify it.
+  if (!bestType && !outOfScope && (mentionsRobot || moves || extra.length) && (moves || extra.length)) {
+    bestType = 'custom';
+    bestScore = 1;
+    matched.push(...extra.map((e) => e.role), ...(moves ? ['moves'] : []));
+    assumptions_ar.push('ما في نوع جاهز مطابق، فبلّشت من قاعدة متحركة بعجلتين وحساس مسافة.');
+    assumptions_en.push('No archetype matches exactly, so I started from a two-wheel mobile base with a distance sensor.');
+  }
+  for (const e of extra) {
+    assumptions_ar.push(`أضفت ${e.ar} لأن الطلب بيحكي عنها.`);
+    assumptions_en.push(`Added ${e.en} because the request mentions it.`);
+  }
+
+  const budget = extractBudget(raw);
+  const owned = OWNED_PATTERNS.filter(([, words]) => containsAny(text, words).length > 0).map(([role]) => role);
+
+  const missing: Understanding['missing'] = [];
+  if (!bestType && !outOfScope) missing.push('robot_type');
+  if (!budget && !outOfScope) missing.push('budget');
+
+  let question_ar: string | null = null;
+  let question_en: string | null = null;
+  if (missing.includes('robot_type') && missing.includes('budget')) {
+    question_ar = 'شو نوع الروبوت اللي بدك إياه (مثلاً متبع خط، سيارة بلوتوث، روبوت بيبعد عن الحيطان)؟ وقديش الميزانية بالدينار؟';
+    question_en = 'What kind of robot do you need (e.g. line follower, Bluetooth car, obstacle avoider), and what is the budget in JOD?';
+  } else if (missing.includes('budget')) {
+    question_ar = 'قديش الميزانية القصوى بالدينار؟ ما رح أبحث عن قطع قبل ما أعرف الميزانية.';
+    question_en = 'What is the maximum budget in JOD? I will not search for parts until I know it.';
+  } else if (missing.includes('robot_type')) {
+    question_ar = 'شو نوع الروبوت أو شو لازم يعمل بالضبط؟';
+    question_en = 'What kind of robot is it, or what exactly should it do?';
+  }
+
+  if (outOfScope) {
+    question_ar = 'هاد الطلب مش روبوت. أنا بجهّز عروض أسعار لروبوتات ومشاريع إلكترونية متحركة بس. احكيلي شو الروبوت المطلوب وقديش الميزانية.';
+    question_en = 'This request is not a robot. I prepare quotes for robots and moving electronics projects only. Tell me the robot and the budget.';
+  }
+
+  const confidence = bestType ? Math.min(0.95, 0.55 + bestScore * 0.12) : 0.2;
+
+  return {
+    robot_type: bestType,
+    budget_jod: budget?.jod ?? null,
+    budget_source: budget?.source ?? null,
+    extras: { bluetooth, wifi, camera, graduation_project: graduation },
+    owned_hints: owned,
+    extra_roles: [...new Set(extra.map((e) => e.role))].filter((r) => r !== 'flame_sensor' || bestType !== 'fire_fighter'),
+    out_of_scope: outOfScope,
+    assumptions_ar,
+    assumptions_en,
+    matched_keywords: matched,
+    language: detectLanguage(raw),
+    confidence: Math.round(confidence * 100) / 100,
+    missing,
+    question_ar,
+    question_en,
+  };
+}

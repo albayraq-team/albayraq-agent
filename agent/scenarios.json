@@ -1,0 +1,193 @@
+{
+  "description": "15 synthetic customer requests in Jordanian Arabic written by the Albayraq team, plus 9 unseen/edge inputs (other languages, unknown robot types, out-of-scope, nonsense, odd budgets). No real customer data. Used by scripts/test-scenarios.ts.",
+  "scenarios": [
+    {
+      "id": "S01",
+      "request": "بدي روبوت متبع خط بأقل من 60 دينار",
+      "expect": {
+        "robot_type": "line_follower",
+        "budget_jod": 60,
+        "status": "awaiting_approval"
+      }
+    },
+    {
+      "id": "S02",
+      "request": "بدي سيارة بتتحكم فيها من التلفون، ميزانيتي 40",
+      "expect": {
+        "robot_type": "rc_car",
+        "budget_jod": 40,
+        "status": "awaiting_approval",
+        "needs_role": "telemetry"
+      }
+    },
+    {
+      "id": "S03",
+      "request": "روبوت بيبعد عن الحيطان لمشروع تخرج",
+      "expect": {
+        "robot_type": "obstacle_avoider",
+        "budget_jod": null,
+        "status": "needs_input"
+      }
+    },
+    {
+      "id": "S04",
+      "request": "بدنا روبوت سومو للمسابقة بحدود ١٢٠ دينار",
+      "expect": {
+        "robot_type": "sumo_robot",
+        "budget_jod": 120,
+        "status": "awaiting_approval"
+      }
+    },
+    {
+      "id": "S05",
+      "request": "ابني بده ذراع روبوت صغير يمسك اغراض، معنا ميه دينار",
+      "expect": {
+        "robot_type": "robot_arm",
+        "budget_jod": 100,
+        "status": "awaiting_approval"
+      }
+    },
+    {
+      "id": "S06",
+      "request": "روبوت بيحل متاهة، الميزانية ٨٠ دينار",
+      "expect": {
+        "robot_type": "maze_solver",
+        "budget_jod": 80,
+        "status": "awaiting_approval"
+      }
+    },
+    {
+      "id": "S07",
+      "request": "بدي روبوت بيطفي النار لمشروع المدرسة بخمسين دينار",
+      "expect": {
+        "robot_type": "fire_fighter",
+        "budget_jod": 50,
+        "status": "awaiting_approval"
+      }
+    },
+    {
+      "id": "S08",
+      "request": "عربايه بلوتوث رخيصة ما بدي ادفع اكثر من 35 دينار",
+      "expect": {
+        "robot_type": "rc_car",
+        "budget_jod": 35,
+        "status": "awaiting_approval"
+      }
+    },
+    {
+      "id": "S09",
+      "request": "متبع خط سريع للمسابقة، الميزانية 150 دينار",
+      "expect": {
+        "robot_type": "line_follower",
+        "budget_jod": 150,
+        "status": "awaiting_approval"
+      }
+    },
+    {
+      "id": "S10",
+      "request": "روبوت بيتوازن على عجلتين، ميزانيتي ميه وخمسين",
+      "expect": {
+        "robot_type": "balancing_bot",
+        "budget_jod": 150,
+        "status": "awaiting_approval"
+      }
+    },
+    {
+      "id": "S11",
+      "request": "بدي درون صغيرة بحدود ٢٠٠ دينار",
+      "expect": {
+        "robot_type": "drone",
+        "budget_jod": 200,
+        "status": "awaiting_approval"
+      }
+    },
+    {
+      "id": "S12",
+      "request": "روبوت توصيل بنقل اغراض جوا المكتب، ميزانية 300 دينار",
+      "expect": {
+        "robot_type": "delivery_robot",
+        "budget_jod": 300,
+        "status": "awaiting_approval"
+      }
+    },
+    {
+      "id": "S13",
+      "request": "عندي اردوينو، بدي اكمل عليه روبوت بيتجنب العوائق بـ 45 دينار",
+      "expect": {
+        "robot_type": "obstacle_avoider",
+        "budget_jod": 45,
+        "status": "awaiting_approval",
+        "owned_role": "controller"
+      }
+    },
+    {
+      "id": "S14",
+      "request": "روبوت متبع خط بـ 15 دينار بس",
+      "expect": {
+        "robot_type": "line_follower",
+        "budget_jod": 15,
+        "status": "awaiting_approval",
+        "over_budget_flagged": true
+      }
+    },
+    {
+      "id": "S15",
+      "request": "بدي روبوت",
+      "expect": {
+        "robot_type": null,
+        "budget_jod": null,
+        "status": "needs_input"
+      }
+    }
+  ],
+  "unseen": [
+    {
+      "id": "U01",
+      "request": "I need a robot that waters my plants, budget 70 JD",
+      "expect_status": "awaiting_approval",
+      "expect_role": "pump"
+    },
+    {
+      "id": "U02",
+      "request": "بدي اشي يتحرك لحاله بالبيت وينظف، 120 دينار",
+      "expect_status": "awaiting_approval"
+    },
+    {
+      "id": "U03",
+      "request": "بدي روبوت يرسم على الورق ب 50 دينار",
+      "expect_status": "awaiting_approval",
+      "expect_role": "servo"
+    },
+    {
+      "id": "U04",
+      "request": "robot arm 3 DOF with camera to sort colored blocks, 200 JD",
+      "expect_status": "awaiting_approval",
+      "expect_role": "camera"
+    },
+    {
+      "id": "U05",
+      "request": "بدي لابتوب للجامعة بـ 500 دينار",
+      "expect_status": "needs_input"
+    },
+    {
+      "id": "U06",
+      "request": "asdfgh qwerty",
+      "expect_status": "needs_input"
+    },
+    {
+      "id": "U07",
+      "request": "روبوت -50 دينار",
+      "expect_status": "needs_input"
+    },
+    {
+      "id": "U08",
+      "request": "بدي روبوت متبع خط بمليون دينار",
+      "expect_status": "awaiting_approval"
+    },
+    {
+      "id": "U09",
+      "request": "بدي روبوت يلحق الكورة ويشوطها، ميزانيتي ٩٠",
+      "expect_status": "awaiting_approval"
+    }
+  ]
+}
