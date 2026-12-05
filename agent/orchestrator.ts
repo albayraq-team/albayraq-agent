@@ -22,6 +22,7 @@ import { robotLabel, roleLabel } from '../src/lib/labels.ts';
 import { generateCode, type CodeFile } from './codegen.ts';
 import { buildToolchain } from './libraries.ts';
 import { designMechanical, type MechanicalDesign } from './mechanical.ts';
+import { layoutSheet } from './cad.ts';
 import { buildWiring, runChecks, type Check, type QuoteItem, type Wiring } from './engine.ts';
 import { wiringGuide, type NumberedWire, type WiringStep } from './wiringview.ts';
 import { DEFAULT_AGENT_STORES, LIVE_STORES, pickOffer, searchPart } from './stores.ts';
@@ -76,6 +77,8 @@ export interface AgentRun {
     print: MechanicalDesign['print'];
     notes_en: string[];
     notes_ar: string[];
+    /** Laser-cut kit: the same flat pieces, laid out on one sheet. */
+    laser: { sheet_w: number; sheet_h: number; fits_bed: boolean; pieces: number; parts: Array<{ name: string; name_ar: string; quantity: number }> } | null;
   } | null;
   trace: TraceStep[];
   summary_ar: string;
@@ -640,6 +643,11 @@ function designOutputs(run: AgentRun) {
       print: design.print,
       notes_en: design.notes_en,
       notes_ar: design.notes_ar,
+      laser: (() => {
+        if (!design.flat.length) return null;
+        const sheet = layoutSheet(design.flat);
+        return { sheet_w: sheet.width, sheet_h: sheet.height, fits_bed: sheet.fits_bed, pieces: sheet.pieces.length, parts: design.flat.map((p) => ({ name: p.name, name_ar: p.name_ar, quantity: p.quantity })) };
+      })(),
     };
   }
   step(run, {
@@ -654,7 +662,7 @@ function designOutputs(run: AgentRun) {
       : 'ما في كنترولر بالتصميم، فما طلع مخطط توصيل.',
     based_on: 'Selected parts, pin pools per controller, logic levels',
     tool: 'Design engine',
-    output: `${run.code ? `${run.code.filename} (${run.code.content.split('\n').length} lines), ` : ''}${run.wiring?.connections.length ?? 0} connections${run.mechanical ? `, chassis ${run.mechanical.plate.length_mm}×${run.mechanical.plate.width_mm} mm (${run.mechanical.print.weight_g} g PLA)` : ''}`,
+    output: `${run.code ? `${run.code.filename} (${run.code.content.split('\n').length} lines), ` : ''}${run.wiring?.connections.length ?? 0} connections${run.mechanical ? `, chassis ${run.mechanical.plate.length_mm}×${run.mechanical.plate.width_mm} mm (${run.mechanical.print.weight_g} g PLA)` : ''}${run.mechanical?.laser ? `, laser-cut kit ${run.mechanical.laser.pieces} pieces on ${run.mechanical.laser.sheet_w}×${run.mechanical.laser.sheet_h} mm` : ''}`,
   }, started);
 
   // Build guide, adapted to whoever will assemble the robot.

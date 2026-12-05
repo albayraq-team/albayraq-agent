@@ -36,6 +36,7 @@ import {
   updateProfile,
 } from './agent/orchestrator.ts';
 import { EXPORT_KINDS, buildExport, robotRenderSvg, verifyPackage, type ExportKind } from './agent/exporter.ts';
+import { laserPreviewSvg } from './agent/cad.ts';
 import { assemblyForViewer } from './agent/mechanical.ts';
 import { DEFAULT_AGENT_STORES, LIVE_STORES, mouserEnabled, probeStore, searchMouser, searchPart } from './agent/stores.ts';
 import { understandRequest } from './agent/understand.ts';
@@ -1512,6 +1513,15 @@ async function startServer() {
     if (!svg) return res.status(404).json({ detail: 'No mechanical design for this run' });
     res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
     return res.send(svg);
+  });
+
+  // Laser-cut sheet preview (the DXF itself is an export and waits for approval).
+  app.get('/api/v1/agent/runs/:id/preview/laser-sheet', (req, res) => {
+    const run = getRun(req.params.id);
+    const design = getDesign(req.params.id);
+    if (!run || !design?.flat.length) return res.status(404).json({ detail: 'No flat parts for this run' });
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    return res.send(laserPreviewSvg(run.robot_name, design));
   });
 
   // 3-D preview of the whole robot (printed parts + bought parts). A preview,

@@ -74,8 +74,8 @@ orders, pays or contacts anyone.
 - Dialect intake: 15 Jordanian-Arabic scenarios + 9 unseen inputs pass end to end (`npm run test:agent`), including asking for a missing budget and refusing non-robots.
 - Automatic fixes, e.g. swapping a 4×AA pack for 2×18650 when the 5 V regulator would drop out; one fix per round, power first, stopped oscillation.
 - Live Mouser prices and stock, and the live USD→JOD rate.
-- Pin-level wiring drawn two ways (schematic + picture of the real modules), code from the same pin map, printable chassis, build guide adapted to experience, soldering iron and age.
-- Package verification after export: file count, CRC, totals, STL, pins vs wiring, wires drawn, guide steps.
+- Pin-level wiring drawn two ways (schematic + picture of the real modules), code from the same pin map, the chassis three ways (STL to print, DXF to laser-cut, OpenSCAD to edit), build guide adapted to experience, soldering iron and age.
+- Package verification after export: file count, CRC, totals, STL, DXF cuts read back, OpenSCAD parts and parameters, pins vs wiring, wires drawn, guide steps.
 
 **Didn't work / limits**
 - Live prices from Jordanian stores: both sites block automated access, so local prices are labelled estimates with search links. A shop's own price-list import is the next step.

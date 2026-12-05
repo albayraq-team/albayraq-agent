@@ -128,8 +128,10 @@ Nothing breaks. Every outside call has a time limit and a fallback, and the quot
 | <img src="docs/images/result.jpg" alt="Quote summary"> | <img src="docs/images/wiring.jpg" alt="Wiring picture with numbered wires"> |
 | **Checks and automatic fixes** | **After approval: every file verified** |
 | <img src="docs/images/checks.jpg" alt="Compatibility checks"> | <img src="docs/images/approved.jpg" alt="Approval and verification"> |
-| **Build guide (build-it-myself mode)** | **On the phone** |
-| <img src="docs/images/build.jpg" alt="Build guide with progress"> | <p align="center"><img src="docs/images/mobile.jpg" alt="Phone view" width="46%"></p> |
+| **Laser-cut sheet (DXF preview)** | **Build guide (build-it-myself mode)** |
+| <img src="docs/images/laser.jpg" alt="Laser-cut sheet with numbered pieces"> | <img src="docs/images/build.jpg" alt="Build guide with progress"> |
+| **On the phone** | |
+| <p align="center"><img src="docs/images/mobile.jpg" alt="Phone view" width="46%"></p> | |
 
 ## 👥 Who is it for?
 
@@ -144,7 +146,7 @@ Nothing breaks. Every outside call has a time limit and a fallback, and the quot
 | 🔍 **Checks** | Voltage, current, signal levels, pins, budget, and the fixes the agent made |
 | 🔌 **Wiring** | A picture of the real parts with numbered wires, plus a schematic |
 | 💻 **Code** | Starter code for the board, the libraries to install, and how to upload |
-| 🖨️ **Chassis** | A 3-D printable STL and an image of the expected robot |
+| 🖨️ **Chassis, three ways** | A 3-D printable **STL**, a laser-cut **DXF** sheet (3 mm acrylic or plywood), and an editable **OpenSCAD** file, plus an image of the expected robot |
 | 🛠️ **Build guide** | Difficulty, time, tools, steps and safety, adapted to the builder |
 | 📁 **Package** | A printable quote and one ZIP that the agent re-checks after export |
 
@@ -209,8 +211,9 @@ The AI model only helps **understand** requests. Prices, numbers and check resul
 | `agent/codegen.ts`, `agent/libraries.ts` | Starter code and library install steps |
 | `agent/wiringview.ts`, `agent/pictorial.ts` | Wiring steps, schematic, and the picture of real parts |
 | `agent/mechanical.ts`, `agent/geometry.ts`, `agent/render.ts` | Chassis, STL, 3-D model and robot image |
+| `agent/cad.ts` | Laser-cut DXF sheet, its preview, the parametric OpenSCAD file, and their readers for verification |
 | `agent/buildguide.ts` | Builder profile and build guide |
-| `agent/exporter.ts` | Export (CSV, SVG, code, STL, report, ZIP) and verification |
+| `agent/exporter.ts` | Export (CSV, SVG, code, STL, DXF, OpenSCAD, report, ZIP) and verification |
 
 </details>
 

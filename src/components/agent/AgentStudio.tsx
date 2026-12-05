@@ -100,6 +100,8 @@ const T = {
       'wiring-csv': 'جدول التوصيل (CSV)',
       code: 'ملف الكود',
       'chassis-stl': 'ملف طباعة الهيكل (STL)',
+      'chassis-dxf': 'ملف قص ليزر للهيكل (DXF)',
+      'chassis-scad': 'ملف تصميم قابل للتعديل (OpenSCAD)',
       'robot-render': 'صورة الروبوت',
     } as Record<string, string>,
     agentAdded: 'الوكيل',
@@ -180,6 +182,8 @@ const T = {
       'wiring-csv': 'Wiring table (CSV)',
       code: 'Code file',
       'chassis-stl': 'Chassis print file (STL)',
+      'chassis-dxf': 'Laser-cut chassis (DXF)',
+      'chassis-scad': 'Editable chassis (OpenSCAD)',
       'robot-render': 'Robot image',
     } as Record<string, string>,
     agentAdded: 'Agent',
@@ -403,7 +407,7 @@ export function AgentStudio() {
   const [tab, setTab] = useState<TabKey>('quote');
   const [assembly, setAssembly] = useState<ViewerPart[] | null>(null);
   const [printedOnly, setPrintedOnly] = useState(false);
-  const [designView, setDesignView] = useState<'render' | 'whole' | 'printed'>('render');
+  const [designView, setDesignView] = useState<'render' | 'whole' | 'printed' | 'laser'>('render');
   // Live streaming: steps as they arrive, revealed at a readable pace.
   const [liveSteps, setLiveSteps] = useState<AgentStep[]>([]);
   const [shown, setShown] = useState(0);
@@ -876,7 +880,7 @@ export function AgentStudio() {
           {tab === 'design' && run.mechanical ? (
             <div className="space-y-4">
               <div className="flex flex-wrap gap-2">
-                {([['render', t.render], ['whole', t.whole], ['printed', t.printedOnly]] as Array<['render' | 'whole' | 'printed', string]>).map(([v, label]) => (
+                {([['render', t.render], ['whole', t.whole], ['printed', t.printedOnly], ...(run.mechanical.laser ? [['laser', ar ? 'قص ليزر' : 'Laser cut']] : [])] as Array<['render' | 'whole' | 'printed' | 'laser', string]>).map(([v, label]) => (
                   <button key={v} type="button" onClick={() => { setDesignView(v); setPrintedOnly(v === 'printed'); }} className={cn('rounded-md border px-3 py-1.5 text-sm cursor-pointer', designView === v ? 'border-signal bg-signal/10 text-signal' : 'border-white/15 text-muted')}>{label}</button>
                 ))}
               </div>
@@ -884,6 +888,37 @@ export function AgentStudio() {
                 <a href={agentApi.robotRenderUrl(run.id, run.trace.length)} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border border-white/10">
                   <img src={agentApi.robotRenderUrl(run.id, run.trace.length)} alt={t.render} className="w-full" />
                 </a>
+              ) : designView === 'laser' && run.mechanical.laser ? (
+                <div className="space-y-3">
+                  <a href={agentApi.laserPreviewUrl(run.id, run.trace.length)} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border border-white/10 bg-[#f7f3ee]">
+                    <img src={agentApi.laserPreviewUrl(run.id, run.trace.length)} alt={ar ? 'لوح القص بالليزر' : 'Laser-cut sheet'} className="w-full" />
+                  </a>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {(
+                      [
+                        ['chassis-stl', ar ? 'طباعة ثلاثية الأبعاد' : '3-D print', ar ? 'اطبعه PLA مع الأعمدة والحوامل جاهزة.' : 'Print in PLA with standoffs and brackets built in.'],
+                        ['chassis-dxf', ar ? 'قص ليزر' : 'Laser cut', ar ? `أكريليك أو خشب 3 ملم، لوح ${run.mechanical.laser.sheet_w}×${run.mechanical.laser.sheet_h} ملم. قص الثقوب أول. استخدم أعمدة نحاس M3.` : `3 mm acrylic or plywood, ${run.mechanical.laser.sheet_w}×${run.mechanical.laser.sheet_h} mm sheet. Cut holes first. Use M3 brass standoffs.`],
+                        ['chassis-scad', ar ? 'عدّل بنفسك' : 'Edit it yourself', ar ? 'افتحه بـ OpenSCAD (مجاني)، غيّر السماكة أو مقاس الثقوب أو الطول، وطلّع STL جديد.' : 'Open in OpenSCAD (free), change thickness, hole size or length, export a new STL.'],
+                      ] as Array<[string, string, string]>
+                    ).map(([kind, title, body]) => {
+                      const file = run.exports.find((e) => e.kind === kind);
+                      return (
+                        <div key={kind} className="rounded-xl border border-white/10 bg-surface p-3 text-sm">
+                          <div className="mb-1 flex items-center justify-between gap-2 font-semibold">
+                            {title}
+                            {file ? (
+                              <a href={file.url} className="inline-flex items-center gap-1 text-xs text-signal hover:underline"><Download className="size-3.5" />{kind.replace('chassis-', '').toUpperCase()}</a>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-normal text-faint"><Lock className="size-3" />{ar ? 'بعد الموافقة' : 'after approval'}</span>
+                            )}
+                          </div>
+                          <p className="text-xs leading-relaxed text-muted">{body}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {!run.mechanical.laser.fits_bed ? <p className="text-xs text-amber-300">{ar ? 'اللوح أكبر من 600×400 ملم، فقسّم القطع على لوحين.' : 'The sheet is larger than 600×400 mm; split the pieces across two sheets.'}</p> : null}
+                </div>
               ) : (
                 <Viewer3D parts={assembly} printedOnly={printedOnly} labels={{ loading: t.loading3d, reset: t.reset, hint: t.hint3d }} />
               )}

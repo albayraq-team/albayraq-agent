@@ -5,6 +5,7 @@
 
 import { guideMarkdown } from './buildguide.ts';
 import { renderPictorialSvg } from './pictorial.ts';
+import { chassisDxf, chassisScad, expectedCuts, layoutSheet, readDxf, readScad } from './cad.ts';
 import zlib from 'node:zlib';
 import { customerQuote, getDesign, recordVerification, type AgentRun } from './orchestrator.ts';
 import { chassisStl } from './mechanical.ts';
@@ -20,7 +21,7 @@ export interface ExportFile {
   body: Buffer;
 }
 
-export const EXPORT_KINDS = ['quote-csv', 'wiring-svg', 'wiring-picture', 'wiring-csv', 'code', 'chassis-stl', 'robot-render', 'report-html', 'package-zip'] as const;
+export const EXPORT_KINDS = ['quote-csv', 'wiring-svg', 'wiring-picture', 'wiring-csv', 'code', 'chassis-stl', 'chassis-dxf', 'chassis-scad', 'robot-render', 'report-html', 'package-zip'] as const;
 export type ExportKind = (typeof EXPORT_KINDS)[number];
 
 function slug(text: string): string {
@@ -257,6 +258,14 @@ export function buildExport(run: AgentRun, kind: ExportKind): ExportFile | null 
       const design = getDesign(run.id);
       return design ? { filename: `${base}-chassis.stl`, contentType: 'model/stl', body: Buffer.from(chassisStl(slug(run.robot_name), design), 'utf8') } : null;
     }
+    case 'chassis-dxf': {
+      const design = getDesign(run.id);
+      return design?.flat.length ? { filename: `${base}-laser-cut.dxf`, contentType: 'application/dxf', body: Buffer.from(chassisDxf(run.robot_name, design), 'utf8') } : null;
+    }
+    case 'chassis-scad': {
+      const design = getDesign(run.id);
+      return design?.flat.length ? { filename: `${base}-chassis.scad`, contentType: 'text/plain; charset=utf-8', body: Buffer.from(chassisScad(run.robot_name, design), 'utf8') } : null;
+    }
     case 'robot-render': {
       const svg = robotRenderSvg(run);
       return svg ? { filename: `${base}-robot.svg`, contentType: 'image/svg+xml; charset=utf-8', body: Buffer.from(svg, 'utf8') } : null;
@@ -264,10 +273,10 @@ export function buildExport(run: AgentRun, kind: ExportKind): ExportFile | null 
     case 'report-html':
       return { filename: `${base}-cost-report.html`, contentType: 'text/html; charset=utf-8', body: Buffer.from(reportHtml(run), 'utf8') };
     case 'package-zip': {
-      const parts = (['quote-csv', 'wiring-svg', 'wiring-csv', 'code', 'chassis-stl', 'robot-render', 'report-html', 'wiring-picture'] as ExportKind[])
+      const parts = (['quote-csv', 'wiring-svg', 'wiring-csv', 'code', 'chassis-stl', 'robot-render', 'report-html', 'wiring-picture', 'chassis-dxf', 'chassis-scad'] as ExportKind[])
         .map((k) => buildExport(run, k))
         .filter(Boolean) as ExportFile[];
-      const readme = `Albayraq quote package — ${run.robot_name}\nQuote ${run.id}\nApproved by ${run.mode === 'maker' ? 'the builder' : 'the shop owner'}: ${run.approval?.at}\n\nFiles:\n${parts.map((p) => `- ${p.filename}`).join('\n')}\n\nPrices are estimates until confirmed with each store. No order or payment was made.\n${run.code?.toolchain ? '\nBoard package and libraries: see LIBRARIES.md (Arduino IDE) or open the folder in PlatformIO (platformio.ini).\n' : ''}${run.code ? `\nUpload steps:\n${run.code.upload_steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n` : ''}`;
+      const readme = `Albayraq quote package — ${run.robot_name}\nQuote ${run.id}\nApproved by ${run.mode === 'maker' ? 'the builder' : 'the shop owner'}: ${run.approval?.at}\n\nFiles:\n${parts.map((p) => `- ${p.filename}`).join('\n')}\n\nPrices are estimates until confirmed with each store. No order or payment was made.\n${run.code?.toolchain ? '\nBoard package and libraries: see LIBRARIES.md (Arduino IDE) or open the folder in PlatformIO (platformio.ini).\n' : ''}${run.code ? `\nUpload steps:\n${run.code.upload_steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n` : ''}${parts.some((p) => p.filename.endsWith('.dxf')) ? '\nChassis, three ways:\n- *-chassis.stl: print as is (PLA, 30% infill).\n- *-laser-cut.dxf: cut from 3 mm acrylic or plywood. Units are mm. Cut layer CUT_INNER (holes) first, then CUT_OUTER (outlines). Numbers and the parts list are on layer LABELS (engrave or hide). Use M3 brass standoffs and screws instead of the printed standoffs.\n- *-chassis.scad: open in OpenSCAD (free), change thickness, hole size, standoffs or deck length at the top, press F6, then export a new STL.\n' : ''}`;
       const files = parts.map((p) => {
         // Arduino IDE wants each sketch inside a folder with the same name.
         if (p.filename.endsWith('.ino')) return { name: `${p.filename.replace(/\.ino$/, '')}/${p.filename}`, data: p.body };
@@ -330,7 +339,7 @@ export function verifyPackage(run: AgentRun): VerifyResult {
   }
   const entries = readZip(pkg.body);
   const tc = run.code?.toolchain;
-  const expected = (['quote-csv', 'wiring-svg', 'wiring-csv', 'code', 'chassis-stl', 'robot-render', 'report-html', 'wiring-picture'] as ExportKind[]).filter((k) => buildExport(run, k)).length + 1 + (run.build_guide ? 1 : 0) + (tc ? 1 + (tc.platformio_ini ? 1 : 0) : 0);
+  const expected = (['quote-csv', 'wiring-svg', 'wiring-csv', 'code', 'chassis-stl', 'robot-render', 'report-html', 'wiring-picture', 'chassis-dxf', 'chassis-scad'] as ExportKind[]).filter((k) => buildExport(run, k)).length + 1 + (run.build_guide ? 1 : 0) + (tc ? 1 + (tc.platformio_ini ? 1 : 0) : 0);
   add(pkg.filename, entries.length === expected && entries.every((x) => x.crcOk), `${entries.length}/${expected} files, CRC ${entries.every((x) => x.crcOk) ? 'ok' : 'MISMATCH'}`);
   const byExt = (re: RegExp) => entries.find((x) => re.test(x.name));
 
@@ -353,6 +362,22 @@ export function verifyPackage(run: AgentRun): VerifyResult {
     const span = xs.length ? Math.max(...xs) - Math.min(...xs) : 0;
     const plate = run.mechanical?.plate.length_mm ?? 0;
     add(stl.name, facets > 0 && vertices === facets * 3 && span + 1 >= Math.min(plate, 150), `${facets} triangles, X span ${span.toFixed(0)} mm`);
+  }
+  const design = getDesign(run.id);
+  const dxf = byExt(/\.dxf$/);
+  if (dxf && design) {
+    const d = readDxf(dxf.data.toString('utf8'));
+    const want = expectedCuts(design);
+    const sheet = layoutSheet(design.flat);
+    const ok = d.finite && d.closed_polylines === want.polylines && d.circles === want.circles && ['CUT_INNER', 'CUT_OUTER'].every((l) => d.layers.includes(l)) && d.max_x <= sheet.width && d.max_y <= sheet.height;
+    add(dxf.name, ok, `${d.closed_polylines}/${want.polylines} closed outlines, ${d.circles}/${want.circles} circles, sheet ${sheet.width}×${sheet.height} mm${sheet.fits_bed ? '' : ' (larger than 600×400 bed)'}`);
+  }
+  const scad = byExt(/\.scad$/);
+  if (scad && design) {
+    const sc = readScad(scad.data.toString('utf8'));
+    const wantMods = design.flat.length;
+    const ok = sc.balanced && sc.modules_defined.length === wantMods && sc.modules_called.length === wantMods && ['thickness', 'm3_hole', 'extra_length'].every((p) => sc.parameters.includes(p));
+    add(scad.name, ok, `${sc.modules_called.length}/${wantMods} parts, ${sc.parameters.length} editable parameters, ${sc.m3_holes} M3 holes`);
   }
   const code = entries.find((x) => /\.(ino|py|txt)$/.test(x.name) && x.name !== 'README.txt');
   if (code && run.wiring) {

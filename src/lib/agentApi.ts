@@ -98,6 +98,7 @@ export interface AgentRunView {
     print: { volume_cm3: number; weight_g: number; cost_jod: number; hours: number; material: string; infill_percent: number };
     notes_en: string[];
     notes_ar: string[];
+    laser?: { sheet_w: number; sheet_h: number; fits_bed: boolean; pieces: number; parts: Array<{ name: string; name_ar: string; quantity: number }> } | null;
   } | null;
   code: {
     filename: string;
@@ -232,6 +233,9 @@ export const agentApi = {
   },
   assembly(id: string): Promise<{ parts: Array<{ name: string; role: string; color: string; printed: boolean; tris: number[] }> }> {
     return call(`/api/v1/agent/runs/${id}/assembly`);
+  },
+  laserPreviewUrl(id: string, version = 0): string {
+    return `/api/v1/agent/runs/${id}/preview/laser-sheet?v=${version}`;
   },
   robotRenderUrl(id: string, version = 0): string {
     return `/api/v1/agent/runs/${id}/preview/robot-render?v=${version}`;
