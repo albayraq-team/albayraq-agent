@@ -7,6 +7,10 @@
 import type { RobotType } from '../src/types.ts';
 import type { QuoteItem } from './engine.ts';
 import {
+  bounds,
+  checkMesh,
+  mapMesh,
+  rotateZ,
   box,
   circle,
   cylinder,
@@ -31,45 +35,83 @@ import {
 // Part dimensions (mm)
 // ---------------------------------------------------------------------------
 
+/** Screw clearance hole and the standoff boss that goes with it (radii, mm). */
+export const SCREWS = {
+  M2: { r: 1.1, boss: 2.7 },
+  'M2.5': { r: 1.4, boss: 3.0 },
+  M3: { r: 1.6, boss: 3.2 },
+} as const;
+export type Screw = keyof typeof SCREWS;
+
 interface BoardDim {
   l: number;
   w: number;
   h: number;
   /** Mounting-hole centres relative to the board centre; empty = zip-tie slots. */
   holes: P2[];
+  /** Screw size the board's mounting holes take (default M3). */
+  screw?: Screw;
   color: string;
+  /** Where the size and hole pattern come from. */
+  src: string;
 }
 
 const centred = (dx: number, dy: number): P2[] => [[-dx / 2, -dy / 2], [dx / 2, -dy / 2], [dx / 2, dy / 2], [-dx / 2, dy / 2]];
 
+// Sizes and hole patterns from the makers' mechanical drawings where one is
+// published (src says which); "typical module" means sizes vary by seller.
 const BOARDS: Record<string, BoardDim> = {
-  'NANO-R3': { l: 45, w: 18, h: 8, holes: centred(40.6, 15.2), color: '#1c7ed6' },
-  OWNED: { l: 68.6, w: 53.3, h: 12, holes: [[-20.3, -24.1], [-19, 24.1], [31.8, -18.9], [31.8, 9]], color: '#1c7ed6' },
-  'ESP32-DEVKIT': { l: 51.5, w: 28.5, h: 10, holes: centred(46.5, 23.5), color: '#343a40' },
-  'PICO-W': { l: 51, w: 21, h: 4, holes: centred(47, 11.4), color: '#2b8a3e' },
-  'F411-BLACK-PILL': { l: 53, w: 21, h: 4, holes: [], color: '#212529' },
-  'PI-5-4GB': { l: 85, w: 56, h: 18, holes: [[-29, -24.5], [29, -24.5], [29, 24.5], [-29, 24.5]].map(([x, y]) => [x - 10, y] as P2), color: '#2b8a3e' },
-  'ORIN-NANO-SUPER': { l: 100, w: 79, h: 30, holes: centred(86, 58), color: '#495057' },
-  L298N: { l: 43, w: 43, h: 27, holes: centred(37.5, 37.5), color: '#c92a2a' },
-  TB6612FNG: { l: 21, w: 20, h: 4, holes: [], color: '#c92a2a' },
-  DRV8833: { l: 18.5, w: 16, h: 4, holes: [], color: '#862e9c' },
-  BTS7960: { l: 50, w: 50, h: 22, holes: centred(43, 43), color: '#c92a2a' },
-  MDD10A: { l: 84, w: 62, h: 18, holes: centred(76, 54), color: '#c92a2a' },
-  'LM2596-5V': { l: 43, w: 21, h: 14, holes: [[-15, -7.5], [15, 7.5]], color: '#1971c2' },
-  MP1584: { l: 22, w: 17, h: 4, holes: [], color: '#1971c2' },
-  'UBEC-5V-5A': { l: 45, w: 28, h: 10, holes: [], color: '#212529' },
-  'HC-05': { l: 44, w: 16, h: 4, holes: [], color: '#1971c2' },
-  PCA9685: { l: 62, w: 25, h: 8, holes: centred(56, 19), color: '#1864ab' },
-  'ST3215-BUS': { l: 40, w: 30, h: 8, holes: [], color: '#343a40' },
-  MPU6050: { l: 21, w: 16, h: 3, holes: [[-8, -6], [8, -6]], color: '#1864ab' },
-  MPU9250: { l: 25, w: 16, h: 3, holes: [[-10, -6], [10, -6]], color: '#1864ab' },
-  BNO085: { l: 25, w: 18, h: 3, holes: centred(20, 13), color: '#5f3dc4' },
-  NRF24L01: { l: 29, w: 15, h: 4, holes: [], color: '#2f9e44' },
-  'ELRS-2.4': { l: 20, w: 12, h: 4, holes: [], color: '#2f9e44' },
-  'LORA-915': { l: 36, w: 21, h: 4, holes: [], color: '#2f9e44' },
-  'ESP32-CAM': { l: 40, w: 27, h: 12, holes: [], color: '#343a40' },
-  'TF-LUNA': { l: 35, w: 21, h: 13, holes: [], color: '#212529' },
+  'NANO-R3': { l: 43.2, w: 18.5, h: 8, holes: centred(40.6, 15.2), screw: 'M2', color: '#1c7ed6', src: 'Arduino Nano drawing (Ø1.78 mm holes)' },
+  OWNED: { l: 68.6, w: 53.3, h: 12, holes: [[-20.3, -24.1], [-19, 24.1], [31.8, -18.9], [31.8, 9]], screw: 'M3', color: '#1c7ed6', src: 'Arduino Uno Rev3 drawing (Ø3.2 mm holes)' },
+  'ESP32-DEVKIT': { l: 51.5, w: 28.5, h: 10, holes: [], color: '#343a40', src: 'ESP32 DevKit: most versions have no mounting holes, so cable-tie slots' },
+  'PICO-W': { l: 51, w: 21, h: 4, holes: centred(47, 11.4), screw: 'M2', color: '#2b8a3e', src: 'Raspberry Pi Pico W datasheet (Ø2.1 mm holes)' },
+  'F411-BLACK-PILL': { l: 53, w: 21, h: 4, holes: [], color: '#212529', src: 'WeAct Black Pill (no mounting holes)' },
+  'PI-5-4GB': { l: 85, w: 56, h: 18, holes: [[-29, -24.5], [29, -24.5], [29, 24.5], [-29, 24.5]].map(([x, y]) => [x - 10, y] as P2), screw: 'M2.5', color: '#2b8a3e', src: 'Raspberry Pi 5 mechanical drawing (58 × 49 mm, M2.5)' },
+  'ORIN-NANO-SUPER': { l: 100, w: 79, h: 30, holes: centred(86, 58), screw: 'M3', color: '#495057', src: 'Jetson Orin Nano developer kit carrier' },
+  L298N: { l: 43, w: 43, h: 27, holes: centred(37.5, 37.5), screw: 'M3', color: '#c92a2a', src: 'typical L298N module (Ø3 mm corner holes)' },
+  TB6612FNG: { l: 21, w: 20, h: 4, holes: [], color: '#c92a2a', src: 'SparkFun/Pololu breakout (header-mounted)' },
+  DRV8833: { l: 18.5, w: 16, h: 4, holes: [], color: '#862e9c', src: 'typical breakout (header-mounted)' },
+  BTS7960: { l: 50, w: 50, h: 22, holes: centred(43, 43), screw: 'M3', color: '#c92a2a', src: 'typical IBT-2 module' },
+  MDD10A: { l: 84, w: 62, h: 18, holes: centred(76, 54), screw: 'M3', color: '#c92a2a', src: 'Cytron MDD10A user manual' },
+  'LM2596-5V': { l: 43, w: 21, h: 14, holes: [[-15, -7.5], [15, 7.5]], screw: 'M3', color: '#1971c2', src: 'typical LM2596 module (two diagonal holes)' },
+  MP1584: { l: 22, w: 17, h: 4, holes: [], color: '#1971c2', src: 'typical module (no holes)' },
+  'UBEC-5V-5A': { l: 45, w: 28, h: 10, holes: [], color: '#212529', src: 'shrink-wrapped, cable ties' },
+  'HC-05': { l: 44, w: 16, h: 4, holes: [], color: '#1971c2', src: 'typical module (no holes)' },
+  PCA9685: { l: 62.2, w: 25.4, h: 8, holes: centred(55.9, 19.1), screw: 'M2.5', color: '#1864ab', src: 'Adafruit PCA9685 drawing' },
+  'ST3215-BUS': { l: 40, w: 30, h: 8, holes: [], color: '#343a40', src: 'Waveshare bus adapter' },
+  MPU6050: { l: 21, w: 16, h: 3, holes: [[-8, -6], [8, -6]], screw: 'M3', color: '#1864ab', src: 'GY-521 module' },
+  MPU9250: { l: 25, w: 16, h: 3, holes: [[-10, -6], [10, -6]], screw: 'M3', color: '#1864ab', src: 'GY-9250 module' },
+  BNO085: { l: 25.4, w: 17.8, h: 3, holes: centred(20.3, 12.7), screw: 'M2.5', color: '#5f3dc4', src: 'Adafruit BNO085 drawing' },
+  NRF24L01: { l: 29, w: 15, h: 4, holes: [], color: '#2f9e44', src: 'typical module' },
+  'ELRS-2.4': { l: 20, w: 12, h: 4, holes: [], color: '#2f9e44', src: 'typical receiver' },
+  'LORA-915': { l: 36, w: 21, h: 4, holes: [], color: '#2f9e44', src: 'typical module' },
+  'ESP32-CAM': { l: 40, w: 27, h: 12, holes: [], color: '#343a40', src: 'AI-Thinker ESP32-CAM (no holes)' },
+  'TF-LUNA': { l: 35, w: 21, h: 13, holes: [], color: '#212529', src: 'Benewake TF-Luna manual' },
+  'CAM-V3': { l: 25, w: 24, h: 11.5, holes: [[-10.5, -10], [10.5, -10], [10.5, 2.5], [-10.5, 2.5]], screw: 'M2', color: '#2b8a3e', src: 'Raspberry Pi Camera Module 3 drawing (21 × 12.5 mm, M2)' },
+  'F4-FC': { l: 36, w: 36, h: 6, holes: centred(30.5, 30.5), screw: 'M3', color: '#212529', src: '30.5 × 30.5 mm flight-stack standard' },
+  'ESC-4IN1-20A': { l: 26, w: 26, h: 5, holes: centred(20, 20), screw: 'M2', color: '#343a40', src: '20 × 20 mm whoop-stack standard' },
+  'ESC-4IN1-45A': { l: 37, w: 37, h: 6, holes: centred(30.5, 30.5), screw: 'M3', color: '#343a40', src: '30.5 × 30.5 mm flight-stack standard' },
+  'ESC-4IN1-60A': { l: 42, w: 42, h: 7, holes: centred(30.5, 30.5), screw: 'M3', color: '#343a40', src: '30.5 × 30.5 mm flight-stack standard' },
+  'PIXHAWK-6C': { l: 84.8, w: 44, h: 12.4, holes: [], color: '#495057', src: 'Holybro Pixhawk 6C (foam-tape mounted)' },
 };
+
+/** Typical masses (g) used for the balance and drive checks. */
+const MASS_G: Record<string, number> = {
+  'NANO-R3': 7, OWNED: 25, 'ESP32-DEVKIT': 10, 'PICO-W': 4, 'F411-BLACK-PILL': 5, 'PI-5-4GB': 46, 'ORIN-NANO-SUPER': 176,
+  L298N: 30, TB6612FNG: 3, DRV8833: 2, BTS7960: 66, MDD10A: 60, 'LM2596-5V': 12, MP1584: 2, 'UBEC-5V-5A': 12,
+  'HC-05': 3, PCA9685: 9, MPU6050: 3, MPU9250: 3, BNO085: 3, NRF24L01: 4, 'ELRS-2.4': 2, 'HC-SR04': 9, VL53L0X: 1, 'TF-LUNA': 5,
+  'ESP32-CAM': 10, 'CAM-V3': 4, 'TCRT5000-5CH': 8, 'QTR-8RC': 3, 'LINE-16CH': 15, SG90: 9, MG90S: 14, MG996R: 55,
+  'AA-4x': 120, 'BAT-18650-2S': 110, '2S-2200': 125, '3S-5200': 380, '6S-16000': 2000, OWNED_BATTERY: 110,
+  'F4-FC': 8, 'ESC-4IN1-20A': 6, 'ESC-4IN1-45A': 12, 'ESC-4IN1-60A': 16, 'PIXHAWK-6C': 60,
+};
+
+/** Line sensors: board width, mounting-hole spacing and screw, and the ride height the maker recommends. */
+const LINE_SENSORS: Record<string, { w: number; d: number; hole_dx: number; screw: Screw; gap: number; gap_range: [number, number]; src: string }> = {
+  'QTR-8RC': { w: 74.9, d: 12.7, hole_dx: 69.9, screw: 'M2', gap: 3, gap_range: [2, 6], src: 'Pololu QTR-8RC (best at 3 mm, up to 6 mm)' },
+  'TCRT5000-5CH': { w: 80, d: 18, hole_dx: 70, screw: 'M3', gap: 5, gap_range: [2, 10], src: 'typical TCRT5000 5-channel module (2–10 mm)' },
+  'LINE-16CH': { w: 110, d: 20, hole_dx: 100, screw: 'M3', gap: 5, gap_range: [3, 10], src: 'typical 16-channel bar' },
+};
+const DEFAULT_LINE = { w: 76, d: 14, hole_dx: 66, screw: 'M3' as Screw, gap: 5, gap_range: [2, 10] as [number, number], src: 'typical IR array' };
 
 interface BatteryDim { l: number; w: number; h: number; color: string }
 const BATTERIES: Record<string, BatteryDim> = {
@@ -94,17 +136,28 @@ interface MotorDim {
   axleX: number;
   wheelR: number;
   wheelW: number;
-  /** Bracket hole positions on the inboard face, from the rear end (x, z from body bottom). */
+  /**
+   * Bracket hole positions on the inboard face, from the rear end (x, z from
+   * body bottom). Empty means a round gearmotor: its shaft comes out of the
+   * end of the body, so it is mounted across the robot in printed clamps.
+   */
   bracketHoles: P2[];
   color: string;
+  /** Catalog stall torque (kg·cm) and no-load speed (rpm) at rated voltage. */
+  stall_kgcm: number;
+  rpm: number;
+  mass_g: number;
+  wheel_mass_g: number;
 }
 
 const MOTORS: Record<string, MotorDim> = {
-  'TT-1:48': { l: 64, w: 19, h: 22.5, axleX: 11, wheelR: 32.5, wheelW: 26, bracketHoles: [[21, 11.25 - 8.75], [21, 11.25 + 8.75]], color: '#fcc419' },
-  'N20-6V-200': { l: 34, w: 12, h: 10, axleX: 0, wheelR: 17, wheelW: 12, bracketHoles: [], color: '#adb5bd' },
-  '37D-30': { l: 70, w: 37, h: 37, axleX: 0, wheelR: 42.5, wheelW: 35, bracketHoles: [], color: '#adb5bd' },
-  '5203-ENCODER': { l: 90, w: 38, h: 38, axleX: 0, wheelR: 48, wheelW: 38, bracketHoles: [], color: '#fab005' },
+  'TT-1:48': { l: 64, w: 19, h: 22.5, axleX: 11, wheelR: 32.5, wheelW: 26, bracketHoles: [[21, 11.25 - 8.75], [21, 11.25 + 8.75]], color: '#fcc419', stall_kgcm: 0.8, rpm: 200, mass_g: 29, wheel_mass_g: 25 },
+  'N20-6V-200': { l: 34, w: 12, h: 10, axleX: 0, wheelR: 17, wheelW: 12, bracketHoles: [], color: '#adb5bd', stall_kgcm: 1.6, rpm: 200, mass_g: 10, wheel_mass_g: 8 },
+  '37D-30': { l: 70, w: 37, h: 37, axleX: 0, wheelR: 42.5, wheelW: 35, bracketHoles: [], color: '#adb5bd', stall_kgcm: 9, rpm: 350, mass_g: 155, wheel_mass_g: 60 },
+  '5203-ENCODER': { l: 90, w: 38, h: 38, axleX: 0, wheelR: 48, wheelW: 38, bracketHoles: [], color: '#fab005', stall_kgcm: 18, rpm: 300, mass_g: 340, wheel_mass_g: 70 },
 };
+
+const PRINT_BED = { x: 220, y: 220, z: 250 }; // common desktop printers (Ender-3, Prusa MK4, Bambu A1)
 
 const DEFAULT_MOTOR = MOTORS['TT-1:48'];
 
@@ -125,6 +178,31 @@ export interface PrintedPart {
   name_ar: string;
   mesh: Mesh;
   volume_cm3: number;
+  /** Print upside down (the flat flange goes on the bed). */
+  flip?: boolean;
+}
+
+/** One line of the engineering check shown with the design. */
+export interface DesignCheck {
+  id: string;
+  status: 'ok' | 'warn' | 'info';
+  label_en: string;
+  label_ar: string;
+  value_en: string;
+  value_ar: string;
+}
+
+export interface DesignAnalysis {
+  mass_g: number;
+  /** Parts in the quote with no known weight (left out of mass_g). */
+  unweighed: number;
+  cog_mm: [number, number];
+  /** Share of the weight on the driven wheels (0–1). */
+  drive_share: number | null;
+  max_slope_deg: number | null;
+  top_speed_mps: number | null;
+  push_kgf: number | null;
+  footprint_mm: [number, number];
 }
 
 /**
@@ -143,12 +221,16 @@ export interface FlatPart {
   holes: P2[][];
   /** 3-D-print-only features on top of the plate (laser-cut kits use brass standoffs and screws instead). */
   standoffs?: P2[];
+  /** Screw size of each standoff (same order); M3 when missing. */
+  standoff_screws?: Screw[];
   rails?: Array<[number, number, number, number, number]>;
 }
 
 export interface MechanicalDesign {
   family: 'wheeled-2wd' | 'wheeled-4wd' | 'arm' | 'deck';
   flat: FlatPart[];
+  checks: DesignCheck[];
+  analysis: DesignAnalysis | null;
   plate: { length_mm: number; width_mm: number; thickness_mm: number };
   ground_clearance_mm: number;
   printed: PrintedPart[];
@@ -160,33 +242,37 @@ export interface MechanicalDesign {
 
 const T = 3; // plate thickness
 
+const bboxOf = (pts: P2[]) => {
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+};
+
+function insidePoly(outline: P2[], p: P2): boolean {
+  let c = false;
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const [xi, yi] = outline[i];
+    const [xj, yj] = outline[j];
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+
+/** A hole is fine if it sits 2 mm inside the outline and 1.5 mm clear of every hole already kept. */
+function holeFits(outline: P2[], kept: P2[][], h: P2[]): boolean {
+  const [x0, y0, x1, y1] = bboxOf(h);
+  const corners: P2[] = [[x0 - 2, y0 - 2], [x1 + 2, y0 - 2], [x1 + 2, y1 + 2], [x0 - 2, y1 + 2]];
+  if (!corners.every((c) => insidePoly(outline, c))) return false;
+  return !kept.some((k) => {
+    const [a0, b0, a1, b1] = bboxOf(k);
+    return x0 - 1.5 < a1 && a0 < x1 + 1.5 && y0 - 1.5 < b1 && b0 < y1 + 1.5;
+  });
+}
+
 /** Keep holes that sit fully inside the outline (2 mm margin) and do not touch each other. */
 function cleanHoles(outline: P2[], holes: P2[][]): P2[][] {
-  const bbox = (pts: P2[]) => {
-    const xs = pts.map((p) => p[0]);
-    const ys = pts.map((p) => p[1]);
-    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-  };
-  const inside = (p: P2) => {
-    let c = false;
-    for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
-      const [xi, yi] = outline[i];
-      const [xj, yj] = outline[j];
-      if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) c = !c;
-    }
-    return c;
-  };
   const kept: P2[][] = [];
-  for (const h of holes) {
-    const [x0, y0, x1, y1] = bbox(h);
-    const corners: P2[] = [[x0 - 2, y0 - 2], [x1 + 2, y0 - 2], [x1 + 2, y1 + 2], [x0 - 2, y1 + 2]];
-    if (!corners.every(inside)) continue;
-    const clash = kept.some((k) => {
-      const [a0, b0, a1, b1] = bbox(k);
-      return x0 - 1.5 < a1 && a0 < x1 + 1.5 && y0 - 1.5 < b1 && b0 < y1 + 1.5;
-    });
-    if (!clash) kept.push(h);
-  }
+  for (const h of holes) if (holeFits(outline, kept, h)) kept.push(h);
   return kept;
 }
 const HOLE_R = 1.6; // M3 clearance
@@ -224,16 +310,31 @@ function deckItems(items: QuoteItem[]) {
   return out;
 }
 
-/** Shelf packing across the plate width; returns placements and used length. */
-function packDeck(parts: Array<Omit<Placed, 'x' | 'y'>>, width: number, startX: number, gap = 6) {
-  // Rotate long parts to lie along X when they would not fit across.
-  const prepared = parts.map((p) => (p.w > width - 2 * gap && p.l <= width - 2 * gap ? { ...p, l: p.w, w: p.l, rotated: true } : { ...p, rotated: false }));
-  prepared.sort((a, b) => (a.kind === 'battery' ? -1 : b.kind === 'battery' ? 1 : b.l * b.w - a.l * a.w));
-  const placed: Array<Placed & { rotated: boolean }> = [];
+type Packed = Placed & { rotated: boolean };
+
+/** Shelf packing across the plate width with one orientation rule; returns placements and used length. */
+function packWith(parts: Array<Omit<Placed, 'x' | 'y'>>, width: number, startX: number, gap: number, rule: 'needed' | 'across' | 'greedy', batteryLast = false) {
+  const across = width - 2 * gap;
+  const flip = (p: Omit<Placed, 'x' | 'y'>) => ({ ...p, l: p.w, w: p.l });
+  const prepared = parts.map((p) => {
+    const canFlip = p.l <= across;
+    if (p.w > across && canFlip) return { ...flip(p), rotated: true };
+    if (rule === 'across' && canFlip && p.l > p.w) return { ...flip(p), rotated: true }; // long side across the deck
+    return { ...p, rotated: false };
+  });
+  const bat = batteryLast ? 1 : -1;
+  prepared.sort((a, b) => (a.kind === 'battery' && b.kind !== 'battery' ? bat : b.kind === 'battery' && a.kind !== 'battery' ? -bat : b.l * b.w - a.l * a.w));
+  const placed: Packed[] = [];
   let x = startX;
   let rowDepth = 0;
   let y = -width / 2 + gap;
-  for (const p of prepared) {
+  for (let p of prepared) {
+    if (rule === 'greedy') {
+      // Pick the orientation that fits the current row and deepens it least.
+      const options = [p, ...(p.w <= across && p.l <= across ? [{ ...flip(p), rotated: !p.rotated }] : [])];
+      const fit = options.filter((o) => y + o.w <= width / 2 - gap + 0.01).sort((a, b) => Math.max(rowDepth, a.l) - Math.max(rowDepth, b.l) || a.w - b.w);
+      p = fit[0] ?? options.sort((a, b) => a.l - b.l)[0];
+    }
     if (y + p.w > width / 2 - gap + 0.01 && rowDepth > 0) {
       x += rowDepth + gap;
       rowDepth = 0;
@@ -244,7 +345,7 @@ function packDeck(parts: Array<Omit<Placed, 'x' | 'y'>>, width: number, startX: 
     rowDepth = Math.max(rowDepth, p.l);
   }
   // Centre each row across the width.
-  const rows = new Map<number, Array<Placed & { rotated: boolean }>>();
+  const rows = new Map<number, Packed[]>();
   for (const p of placed) {
     const key = Math.round(p.x - p.l / 2);
     rows.set(key, [...(rows.get(key) ?? []), p]);
@@ -258,10 +359,121 @@ function packDeck(parts: Array<Omit<Placed, 'x' | 'y'>>, width: number, startX: 
   return { placed, endX: x + rowDepth };
 }
 
+/** Shelf packing: tries three orientation rules and keeps the shortest deck. */
+function packDeck(parts: Array<Omit<Placed, 'x' | 'y'>>, width: number, startX: number, gap = 6, batteryLast = false) {
+  const tries = (['needed', 'across', 'greedy'] as const).map((rule) => packWith(parts, width, startX, gap, rule, batteryLast));
+  return tries.reduce((best, t) => (t.endX < best.endX - 0.5 ? t : best), tries[0]);
+}
+
+/** Holes one placed part puts in the deck (board screws, cable-tie slots or battery strap slots). */
+function partHoles(p: Packed): P2[][] {
+  if (p.kind === 'battery') return [rect(p.x - 10, p.y - p.w / 2 - 6, p.x - 2, p.y - p.w / 2 - 2), rect(p.x - 10, p.y + p.w / 2 + 2, p.x - 2, p.y + p.w / 2 + 6)];
+  const hw = boardHolesWorld(p);
+  if (hw.length) return hw.map(([x, y]) => circle(x, y, SCREWS[p.board?.screw ?? 'M3'].r, 14));
+  return zipSlots(p);
+}
+
+/**
+ * Slide each part a few millimetres, if needed, so its holes clear the
+ * structural holes (bracket screws, slots) and the other parts, without
+ * leaving its zone of the deck. Keeps every board fully screwed down.
+ */
+function settleParts(placed: Packed[], outline: P2[], fixed: P2[][], xMin: number, xMax: number, halfW: number) {
+  const kept = cleanHoles(outline, fixed);
+  const steps = [0, 2, -2, 4, -4, 6, -6, 8, -8, 10, -10, 12, -12];
+  const offsets = steps.flatMap((dx) => steps.map((dy) => [dx, dy] as P2)).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+  const clear = (p: Packed, others: Packed[]) => p.x - p.l / 2 >= xMin && p.x + p.l / 2 <= xMax && Math.abs(p.y) + p.w / 2 <= halfW &&
+    others.every((o) => o === p || p.x + p.l / 2 + 2 <= o.x - o.l / 2 || o.x + o.l / 2 + 2 <= p.x - p.l / 2 || p.y + p.w / 2 + 2 <= o.y - o.w / 2 || o.y + o.w / 2 + 2 <= p.y - p.w / 2);
+  for (const p of placed) {
+    const [x, y] = [p.x, p.y];
+    let done = false;
+    for (const [dx, dy] of offsets) {
+      p.x = x + dx;
+      p.y = y + dy;
+      if (!clear(p, placed)) continue;
+      const hs = partHoles(p);
+      const trial: P2[][] = [...kept];
+      if (hs.every((h) => (holeFits(outline, trial, h) ? (trial.push(h), true) : false))) {
+        kept.push(...hs);
+        done = true;
+        break;
+      }
+    }
+    if (!done) {
+      p.x = x;
+      p.y = y;
+    }
+  }
+}
+
 function boardHolesWorld(p: Placed & { rotated: boolean }): P2[] {
   if (!p.board) return [];
-  return p.board.holes.map(([hx, hy]) => (p.rotated ? [p.x + hy, p.y + hx] : [p.x + hx, p.y + hy]) as P2);
+  // Rotated a quarter turn (not mirrored), so asymmetric patterns like the Uno's stay right.
+  return p.board.holes.map(([hx, hy]) => (p.rotated ? [p.x - hy, p.y + hx] : [p.x + hx, p.y + hy]) as P2);
 }
+
+interface Standoff { at: P2; screw: Screw }
+
+/** Deck holes for every placed board (its own screw size) and the standoffs that go with them. */
+function boardMounts(placed: Packed[]) {
+  const holes: P2[][] = [];
+  const standoffs: Standoff[] = [];
+  for (const p of placed) {
+    const hw = boardHolesWorld(p);
+    const screw = p.board?.screw ?? 'M3';
+    if (hw.length) {
+      hw.forEach((at) => {
+        holes.push(circle(at[0], at[1], SCREWS[screw].r, 14));
+        standoffs.push({ at, screw });
+      });
+    } else if (p.kind === 'board') holes.push(...zipSlots(p));
+  }
+  return { holes, standoffs };
+}
+
+const centroid = (poly: P2[]): P2 => [poly.reduce((s, p) => s + p[0], 0) / poly.length, poly.reduce((s, p) => s + p[1], 0) / poly.length];
+
+/** Standoffs whose deck hole survived cleanHoles (a standoff over no hole would block the screw). */
+function keptStandoffs(standoffs: Standoff[], kept: P2[][]): Standoff[] {
+  const centres = kept.map(centroid);
+  return standoffs.filter((s) => centres.some(([x, y]) => Math.abs(x - s.at[0]) < 0.01 && Math.abs(y - s.at[1]) < 0.01));
+}
+
+/** Printed standoff: M-size boss 6 mm tall with a 1.2 mm collar at the root so it does not snap off. */
+function standoffMesh(s: Standoff, z0: number): Mesh {
+  const { r, boss } = SCREWS[s.screw];
+  return merge(tube(s.at[0], s.at[1], z0, z0 + 6, boss, r, 16), tube(s.at[0], s.at[1], z0, z0 + 1.2, boss + 1.2, r, 16));
+}
+
+/** Triangular rib in the X-Z plane (corner at (x, z), legs dx and dz), t thick from y0. */
+function ribXZ(x: number, z: number, dx: number, dz: number, y0: number, t: number): Mesh {
+  const tri: P2[] = [[x, z], [x + dx, z], [x, z + dz]];
+  return plateXZ(dx * dz > 0 ? tri : [tri[0], tri[2], tri[1]], [], y0, t);
+}
+
+/** Triangular rib in the Y-Z plane (corner at (y, z), legs dy and dz), t thick from x0. */
+function ribYZ(y: number, z: number, dy: number, dz: number, x0: number, t: number): Mesh {
+  const tri: P2[] = [[y, z], [y + dy, z], [y, z + dz]];
+  return plateYZ(dy * dz > 0 ? tri : [tri[0], tri[2], tri[1]], [], x0, t);
+}
+
+/** A rectangle (in a plate's own 2-D frame) with tabs on its top or bottom edge for tab-and-slot assembly. */
+function tabbedRect(x0: number, y0: number, x1: number, y1: number, tabs: Array<[number, number]>, edge: 'top' | 'bottom', depth: number): P2[] {
+  const sorted = tabs.slice().sort((a, b) => a[0] - b[0]);
+  if (edge === 'top') {
+    const pts: P2[] = [[x0, y0], [x1, y0], [x1, y1]];
+    for (const [a, b] of sorted.slice().reverse()) pts.push([b, y1], [b, y1 + depth], [a, y1 + depth], [a, y1]);
+    pts.push([x0, y1]);
+    return pts;
+  }
+  const pts: P2[] = [[x0, y0]];
+  for (const [a, b] of sorted) pts.push([a, y0], [a, y0 - depth], [b, y0 - depth], [b, y0]);
+  pts.push([x1, y0], [x1, y1], [x0, y1]);
+  return pts;
+}
+
+/** Deck slot that a laser-cut tab of thickness t drops into (0.15 mm clearance each side). */
+const slot = (xa: number, xb: number, ya: number, yb: number): P2[] => rect(Math.min(xa, xb) - 0.15, Math.min(ya, yb) - 0.15, Math.max(xa, xb) + 0.15, Math.max(ya, yb) + 0.15);
 
 function zipSlots(p: Placed): P2[][] {
   // Two slots either side of the part for a cable tie.
@@ -348,17 +560,38 @@ function moduleParts(name: string, role: string, model: string, x0: number, y0: 
   return parts;
 }
 
-function gearmotorParts(name: string, m: MotorDim, xRear: number, y0: number, zBot: number, side: 1 | -1, model: string): Part[] {
+interface MotorSlot {
+  xRear: number;
+  side: 1 | -1;
+  /** Front motors face backwards (axle near their front end). */
+  mirrored: boolean;
+  axleX: number;
+}
+
+function gearmotorParts(name: string, m: MotorDim, s: MotorSlot, motorZBot: number, W: number): Part[] {
   const parts: Part[] = [];
-  if (model === 'TT-1:48') {
-    const gearL = m.l * 0.58;
-    parts.push({ name, role: 'drive_motor', color: m.color, printed: false, mesh: box(xRear, y0, zBot, xRear + gearL, y0 + m.w, zBot + m.h) });
-    parts.push({ name, role: 'drive_motor', color: '#adb5bd', printed: false, mesh: cylinderX(y0 + m.w / 2, zBot + m.h / 2, xRear + gearL, xRear + m.l, Math.min(m.w, m.h) / 2 - 0.5, 18) });
-  } else {
-    parts.push({ name, role: 'drive_motor', color: '#adb5bd', printed: false, mesh: cylinderX(y0 + m.w / 2, zBot + m.h / 2, xRear, xRear + m.l, Math.min(m.w, m.h) / 2, 22) });
-    parts.push({ name, role: 'drive_motor', color: '#495057', printed: false, mesh: cylinderX(y0 + m.w / 2, zBot + m.h / 2, xRear + m.l * 0.65, xRear + m.l, Math.min(m.w, m.h) / 2 + 0.3, 22) });
+  const add = (color: string, mesh: Mesh) => parts.push({ name, role: 'drive_motor', color, printed: false, mesh });
+  if (!m.bracketHoles.length) {
+    // Round gearmotor across the robot, gearbox at the wheel end, shaft out to the hub.
+    const r = m.h / 2;
+    const zc = motorZBot + r;
+    const [yIn, yOut] = s.side === 1 ? [W / 2 - 3 - m.l, W / 2 - 3] : [-W / 2 + 3, -W / 2 + 3 + m.l];
+    const gearL = m.l * 0.4;
+    const can = s.side === 1 ? [yIn, yOut - gearL] : [yIn + gearL, yOut];
+    const gear = s.side === 1 ? [yOut - gearL, yOut] : [yIn, yIn + gearL];
+    add('#adb5bd', cylinderY(s.axleX, zc, can[0], can[1], r, 22));
+    add('#495057', cylinderY(s.axleX, zc, gear[0], gear[1], r + 0.3, 22));
+    const shaft = s.side === 1 ? [yOut, W / 2 + 2] : [-W / 2 - 2, yIn];
+    add('#dee2e6', cylinderY(s.axleX, zc, shaft[0], shaft[1], 2, 10));
+    return parts;
   }
-  void side;
+  // TT gearmotor along the side, gearbox (yellow) at the axle end.
+  const y0 = s.side === 1 ? W / 2 - 3 - m.w : -W / 2 + 3;
+  const gearL = m.l * 0.58;
+  const gear = s.mirrored ? [s.xRear + m.l - gearL, s.xRear + m.l] : [s.xRear, s.xRear + gearL];
+  const can = s.mirrored ? [s.xRear, s.xRear + m.l - gearL] : [s.xRear + gearL, s.xRear + m.l];
+  add(m.color, box(gear[0], y0, motorZBot, gear[1], y0 + m.w, motorZBot + m.h));
+  add('#adb5bd', cylinderX(y0 + m.w / 2, motorZBot + m.h / 2, can[0], can[1], Math.min(m.w, m.h) / 2 - 0.5, 18));
   return parts;
 }
 
@@ -369,7 +602,6 @@ function wheelParts(axleX: number, axleZ: number, wy0: number, width: number, r:
     { name: 'Rim', role: 'wheel', color: '#fab005', printed: false, mesh: cylinderY(axleX, axleZ, side === 1 ? outer - 1 : outer - 0.6, side === 1 ? outer + 0.6 : outer + 1, r * 0.72, 30) },
     { name: 'Hub', role: 'wheel', color: '#f8f9fa', printed: false, mesh: cylinderY(axleX, axleZ, side === 1 ? outer : outer - 2.5, side === 1 ? outer + 2.5 : outer, r * 0.18, 16) },
   ];
-  // Tread blocks around the tyre.
   const treads: Mesh[] = [];
   for (let i = 0; i < 18; i += 1) {
     const a = (i / 18) * Math.PI * 2;
@@ -385,87 +617,291 @@ function wheelParts(axleX: number, axleZ: number, wy0: number, width: number, r:
 // Designs
 // ---------------------------------------------------------------------------
 
+/** Clip a convex outline to the half-plane x <= c (left) or x >= c (right). */
+function clipX(poly: P2[], c: number, left: boolean): P2[] {
+  const inside = (p: P2) => (left ? p[0] <= c : p[0] >= c);
+  const out: P2[] = [];
+  poly.forEach((p, i) => {
+    const q = poly[(i + 1) % poly.length];
+    if (inside(p)) out.push(p);
+    if (inside(p) !== inside(q)) out.push([c, p[1] + ((q[1] - p[1]) * (c - p[0])) / (q[0] - p[0])]);
+  });
+  return out;
+}
+
+/** Where to cut a too-long deck: both halves fit the bed, nothing crosses the cut, splice screws fit. */
+function findSplit(outline: P2[], L: number, W: number, holes: P2[][], standoffs: Standoff[], rails: Array<[number, number, number, number, number]>) {
+  const order = Array.from({ length: 121 }, (_, i) => (i % 2 ? 1 : -1) * Math.ceil(i / 2));
+  for (const d of order) {
+    const c = Math.round(L / 2) + d;
+    if (c > PRINT_BED.x - 2 || L - c > PRINT_BED.x - 2) continue;
+    if (holes.some((h) => { const [x0, , x1] = bboxOf(h); return x0 < c + 4 && x1 > c - 4; })) continue;
+    if (standoffs.some((s) => Math.abs(s.at[0] - c) < 6)) continue;
+    if (rails.some((r) => r[0] < c + 1 && r[2] > c - 1)) continue;
+    for (const yy of [W / 2 - 20, W / 2 - 28, W / 2 - 36, 20, 12]) {
+      const hs = [-1, 1].flatMap((sx) => [-1, 1].map((sy) => circle(c + sx * 8, sy * yy, HOLE_R, 14)));
+      const kept = [...holes];
+      if (hs.every((h) => (holeFits(outline, kept, h) ? (kept.push(h), true) : false))) return { x: c, holes: hs };
+    }
+  }
+  return null;
+}
+
 function wheeled(type: RobotType, items: QuoteItem[], fourWheel: boolean): MechanicalDesign {
   const motorItem = items.find((i) => i.role === 'drive_motor');
   const m = (motorItem && MOTORS[motorItem.model]) || DEFAULT_MOTOR;
+  const roundMotor = m.bracketHoles.length === 0;
   const deck = deckItems(items);
-  const hasLine = items.some((i) => i.role === 'line_sensor');
   const lineSensor = items.find((i) => i.role === 'line_sensor');
+  const ls = lineSensor ? LINE_SENSORS[lineSensor.model] ?? DEFAULT_LINE : null;
   const ultrasonic = items.find((i) => i.model === 'HC-SR04');
+  const sonarCount = ultrasonic ? Math.min(2, Math.max(1, ultrasonic.quantity)) : 0;
   const tof = items.find((i) => ['VL53L0X', 'TF-LUNA'].includes(i.model));
   const servo = items.find((i) => i.role === 'servo');
   const isSumo = type === 'sumo_robot' || type === 'robot_fight';
+  const balancing = type === 'balancing_bot';
+  const useCaster = !fourWheel && !isSumo && !balancing;
+  const R = m.h / 2 + 0.3; // clamp bore for round motors
 
-  const W = Math.max(fourWheel ? 130 : 110, Math.max(...deck.map((d) => Math.min(d.l, d.w))) + 20, 2 * m.w + 50);
-  const rearMargin = 8;
-  const { placed, endX } = packDeck(deck, W, rearMargin);
-  const frontAllowance = (ultrasonic ? 22 : tof ? 14 : 8) + (servo && ultrasonic ? 18 : 0);
-  let L = Math.max(endX + frontAllowance, fourWheel ? 2 * m.l + 50 : m.l + 70);
-  if (isSumo) L = Math.max(L, 120);
-  const oversize = isSumo && (L > 200 || W > 200);
-  const x0 = 0;
-  const x1 = L;
-
-  // Motor positions under the plate (body top touches the plate bottom).
-  const motorZTop = 0;
-  const motorZBot = -m.h;
+  // Heights. TT motors sit right under the deck; round motors hang 3 mm lower in clamps.
+  const motorZTop = roundMotor ? -T - 3 : 0;
+  const motorZBot = motorZTop - m.h;
   const axleZ = motorZBot + m.h / 2;
   const groundZ = axleZ - m.wheelR;
-  const motorInnerY = W / 2 - m.w - 3; // inboard face of the motor
-  const motorSlots: Array<{ xRear: number; side: 1 | -1 }> = [];
-  const rearAxleX = rearMargin + 12;
-  // Motor body extends forward from its axle so the axle sits near the rear.
-  const rearMotorXRear = rearAxleX - m.axleX;
-  motorSlots.push({ xRear: rearMotorXRear, side: 1 }, { xRear: rearMotorXRear, side: -1 });
+  const wedgeRun = isSumo ? -(groundZ + 0.3) / Math.tan((35 * Math.PI) / 180) : 0;
+
+  // Deck size: pack the boards, then (sumo) try wider decks to stay inside
+  // 20 × 20 cm, and (caster robots) put the battery where the weight split is best.
+  const rearMargin = 8;
+  const frontAllowance = (ultrasonic ? 22 : tof ? 16 : 8) + (servo && ultrasonic ? 18 : 0) + (isSumo ? 6 : 0);
+  const motorSpan = roundMotor ? 2 * R + 28 : m.l;
+  const minW = Math.max(fourWheel ? 130 : 110, Math.max(...deck.map((d) => Math.min(d.l, d.w))) + 20, roundMotor ? 2 * m.l + 16 : 2 * m.w + 50);
+  const lengthFor = (endX: number) => Math.max(endX + frontAllowance, fourWheel ? 2 * motorSpan + 50 : motorSpan + 70, isSumo ? 120 : 0);
+  const rearAxle = roundMotor ? Math.max(rearMargin + 12, R + 15) : rearMargin + 12;
+  const motorG = 2 * (m.mass_g + m.wheel_mass_g);
+  const driveShare = (pk: ReturnType<typeof packDeck>, len: number) => {
+    // Quick balance estimate: boards and battery where packed, motors at the axle, deck in the middle.
+    const items2 = pk.placed.map((p) => ({ g: MASS_G[p.item.model] ?? (p.kind === 'battery' ? 110 : 10), x: p.x }));
+    const frontG = sonarCount * 9 + (lineSensor ? MASS_G[lineSensor.model] ?? 8 : 0) + (servo ? MASS_G[servo.model] ?? 10 : 0) + (tof ? 4 : 0);
+    const deckG = len * 0.45; // printed parts, roughly proportional to deck length
+    const casterG = useCaster ? 15 : 0;
+    const g = items2.reduce((a, b) => a + b.g, 0) + motorG + deckG + frontG + casterG;
+    const cx = (items2.reduce((a, b) => a + b.g * b.x, 0) + motorG * rearAxle + deckG * len / 2 + frontG * (len - 4) + casterG * (len - 18)) / g;
+    const front = isSumo ? len + wedgeRun : len - 18;
+    return (front - cx) / (front - rearAxle);
+  };
+  type Option = { W: number; pk: ReturnType<typeof packDeck>; L: number; score: number; batteryLast: boolean };
+  const options: Option[] = [];
+  const widths = isSumo ? [minW, minW + 10, minW + 20, minW + 30, minW + 40, minW + 50, minW + 60].filter((w) => w + 2 * (m.wheelW + 2) <= 200 || w === minW) : [minW];
+  for (const w of widths) for (const batteryLast of useCaster || isSumo ? [false, true] : [false]) {
+    const pk = packDeck(deck, w, rearMargin, 6, batteryLast);
+    const len = lengthFor(pk.endX);
+    const share = driveShare(pk, len);
+    const balance = useCaster || isSumo ? Math.abs(share - 0.72) * 200 : 0; // mm-equivalent penalty
+    const size = isSumo ? Math.max(len + wedgeRun, w + 2 * (m.wheelW + 2)) + (len + wedgeRun > 200 ? 500 : 0) : len;
+    options.push({ W: w, pk, L: len, score: size + balance, batteryLast });
+  }
+  const best = options.reduce((a, b) => (b.score < a.score - 0.5 ? b : a), options[0]);
+  const W = best.W;
+  const { placed } = best.pk;
+  const L = best.L;
+  const motorInnerY = W / 2 - m.w - 3; // inboard face of a TT motor
+
+  const rearAxleX = rearAxle;
+  const slots: MotorSlot[] = [
+    { side: 1, mirrored: false, axleX: rearAxleX, xRear: rearAxleX - m.axleX },
+    { side: -1, mirrored: false, axleX: rearAxleX, xRear: rearAxleX - m.axleX },
+  ];
   if (fourWheel) {
-    const frontAxleX = L - rearMargin - 12;
-    // Front motors mirrored: body extends backward from the front axle.
-    motorSlots.push({ xRear: frontAxleX + m.axleX - m.l, side: 1 }, { xRear: frontAxleX + m.axleX - m.l, side: -1 });
+    const fx = L - rearAxleX;
+    slots.push({ side: 1, mirrored: true, axleX: fx, xRear: fx + m.axleX - m.l }, { side: -1, mirrored: true, axleX: fx, xRear: fx + m.axleX - m.l });
   }
 
-  // ---- Plate outline and holes ------------------------------------------
-  const outline: P2[] = roundedRect(x0, -W / 2, x1, W / 2, 8);
-  const holes: P2[][] = [];
-  for (const p of placed) {
-    const hw = boardHolesWorld(p);
-    if (hw.length) hw.forEach(([hx, hy]) => holes.push(circle(hx, hy, HOLE_R, 14)));
-    else if (p.kind === 'board') holes.push(...zipSlots(p));
-  }
-  // Battery strap slots.
-  for (const p of placed.filter((pp) => pp.kind === 'battery')) {
-    holes.push(rect(p.x - 10, p.y - p.w / 2 - 6, p.x - 2, p.y - p.w / 2 - 2));
-    holes.push(rect(p.x - 10, p.y + p.w / 2 + 2, p.x - 2, p.y + p.w / 2 + 6));
-  }
-  // Cable pass-through holes near the motors.
-  holes.push(roundedRect(rearAxleX + 16, -7, rearAxleX + 30, 7, 3));
-  if (fourWheel) holes.push(roundedRect(L - rearAxleX - 30, -7, L - rearAxleX - 16, 7, 3));
-
-  // Caster (2WD): 3/4" ball caster, 2× M3 on 32 mm.
-  const casterX = L - 18;
-  const casterHeight = 20; // ball caster body height incl. ball
-  const casterPillar = Math.max(0, -groundZ - casterHeight);
-  if (!fourWheel) {
-    holes.push(circle(casterX, -16, HOLE_R, 14), circle(casterX, 16, HOLE_R, 14));
-  }
-
-  const printed: PrintedPart[] = [];
-  const deckHoles = cleanHoles(outline, holes);
-  const plate = extrude(outline, deckHoles, 0, T);
+  // Holes that hold the structure together come first, so a board hole that
+  // lands on one is the one dropped (and reported).
+  const structural: P2[][] = [];
   const flat: FlatPart[] = [];
+  const bracketMeshes: Mesh[] = [];
+  let motorFlat: FlatPart | null = null;
 
-  // Standoffs for boards with hole patterns (6 mm tall, M3 heat-set friendly).
-  const standoffs: Mesh[] = [];
-  for (const p of placed) for (const [hx, hy] of boardHolesWorld(p)) standoffs.push(tube(hx, hy, T, T + 6, 3.2, HOLE_R, 16));
+  for (const s of slots) {
+    if (!roundMotor) {
+      // TT: vertical plate on the motor's inboard face (its two through-bolts),
+      // a flange under the deck with two M3 screws, and two corner ribs.
+      const tabL = Math.min(m.l - 6, 34);
+      const tabX0 = s.mirrored ? s.xRear + m.l - m.axleX - 3 - tabL : s.xRear + m.axleX + 3;
+      const holesTab = m.bracketHoles.map(([hx, hz]) => circle(s.mirrored ? s.xRear + m.l - hx : s.xRear + hx, motorZBot + hz, HOLE_R, 14));
+      const inner = s.side === 1 ? motorInnerY : -motorInnerY;
+      const yFace = s.side === 1 ? inner - T : inner;
+      const tabInner = s.side === 1 ? yFace : yFace + T;
+      const inward = -s.side;
+      bracketMeshes.push(plateXZ(rect(tabX0, motorZBot, tabX0 + tabL, 0), holesTab, yFace, T));
+      const fy0 = Math.min(tabInner, tabInner + inward * 12);
+      const fy1 = Math.max(tabInner, tabInner + inward * 12);
+      const fyc = (fy0 + fy1) / 2;
+      const screwXs = [tabX0 + tabL / 2 - 8, tabX0 + tabL / 2 + 8];
+      bracketMeshes.push(extrude(rect(tabX0, fy0, tabX0 + tabL, fy1), screwXs.map((x) => circle(x, fyc, HOLE_R, 14)), -T, 0));
+      for (const rx of [tabX0 + 1, tabX0 + tabL - 3.5]) bracketMeshes.push(ribYZ(tabInner, -T, inward * 9, -9, rx, 2.5));
+      structural.push(...screwXs.map((x) => circle(x, fyc, HOLE_R, 14)));
+      // Laser-cut kit: the same plate with two tabs that drop into deck slots.
+      const tabs: Array<[number, number]> = [[tabX0 + 3, tabX0 + 9], [tabX0 + tabL - 9, tabX0 + tabL - 3]];
+      for (const [a, b] of tabs) structural.push(slot(a, b, yFace, yFace + T));
+      motorFlat ??= { id: 'motor_bracket', name: 'Motor bracket', name_ar: 'حامل الموتور', quantity: slots.length, thickness_mm: T, outline: tabbedRect(tabX0, motorZBot, tabX0 + tabL, 0, tabs, 'top', T), holes: holesTab };
+    } else {
+      // Round gearmotor across the robot: two ring clamps per motor, each with
+      // a flange under the deck and two M3 screws.
+      const innerEnd = s.side === 1 ? W / 2 - 3 - m.l : -W / 2 + 3 + m.l;
+      const bx0 = s.axleX - R - 3;
+      const bx1 = s.axleX + R + 3;
+      const ringT = 8;
+      for (const f of [0.25, 0.7]) {
+        const yc = innerEnd + s.side * f * m.l;
+        bracketMeshes.push(plateXZ(rect(bx0, motorZBot - 3, bx1, -T + 1), [circle(s.axleX, axleZ, R, 32)], yc - ringT / 2, ringT));
+        const screwXs = [s.axleX - R - 7, s.axleX + R + 7];
+        bracketMeshes.push(extrude(rect(s.axleX - R - 11, yc - ringT / 2, s.axleX + R + 11, yc + ringT / 2), screwXs.map((x) => circle(x, yc, HOLE_R, 14)), -T, 0));
+        structural.push(...screwXs.map((x) => circle(x, yc, HOLE_R, 14)));
+        const tabs: Array<[number, number]> = [[bx0 + 1, bx0 + 6], [bx1 - 6, bx1 - 1]];
+        for (const [a, b] of tabs) structural.push(slot(a, b, yc - T / 2, yc + T / 2));
+        motorFlat ??= { id: 'motor_clamp', name: 'Motor clamp', name_ar: 'مشبك الموتور', quantity: 2 * slots.length, thickness_mm: T, outline: tabbedRect(bx0, motorZBot - 3, bx1, 0, tabs, 'top', T), holes: [circle(s.axleX, axleZ, R, 32)] };
+      }
+    }
+  }
 
-  // Battery bay: low rails on the long sides.
-  const bayRails: Mesh[] = [];
+  // ---- Front: caster, sensors, wedge ---------------------------------------
+  const casterX = L - 18;
+  const casterHeight = 20; // 3/4" ball caster body incl. ball
+  const casterPillar = Math.max(0, -groundZ - casterHeight);
+  const casterMeshes: Mesh[] = [];
+  const casterFlat: FlatPart[] = [];
+  if (useCaster) {
+    structural.push(circle(casterX, -16, HOLE_R, 14), circle(casterX, 16, HOLE_R, 14));
+    if (casterPillar > 1) {
+      casterMeshes.push(tube(casterX, -16, -casterPillar, 0, 4, HOLE_R, 16), tube(casterX, 16, -casterPillar, 0, 4, HOLE_R, 16));
+      casterMeshes.push(extrude(roundedRect(casterX - 6, -22, casterX + 6, 22, 3), [circle(casterX, -16, HOLE_R, 14), circle(casterX, 16, HOLE_R, 14)], -casterPillar - 3, -casterPillar));
+      casterFlat.push({ id: 'caster_plate', name: 'Caster plate', name_ar: 'صفيحة العجلة الكروية', quantity: 1, thickness_mm: T, outline: roundedRect(casterX - 6, -22, casterX + 6, 22, 3), holes: [circle(casterX, -16, HOLE_R, 14), circle(casterX, 16, HOLE_R, 14)] });
+    }
+  }
+
+  const sensorMeshes: Mesh[] = [];
+  const sensorFlat: FlatPart[] = [];
+  const sonarYs = sonarCount === 2 ? [-26, 26] : sonarCount === 1 ? [0] : [];
+  const sx = L - 6; // front holders stand on [sx, sx + 3]
+  for (const yc of sonarYs) {
+    // HC-SR04: two Ø16.6 openings 26 mm apart, on a foot with two M3 screws and a rib.
+    const plate = rect(yc - 24, T, yc + 24, T + 24);
+    const eyes = [circle(yc - 13, T + 12, 8.3, 28), circle(yc + 13, T + 12, 8.3, 28)];
+    sensorMeshes.push(plateYZ(plate, eyes, sx, 3));
+    const feet = [circle(sx - 5, yc - 18, HOLE_R, 14), circle(sx - 5, yc + 18, HOLE_R, 14)];
+    sensorMeshes.push(extrude(rect(sx - 10, yc - 24, sx, yc + 24), feet, T, 2 * T));
+    sensorMeshes.push(ribXZ(sx, 2 * T, -8, 10, yc - 1, 2));
+    structural.push(...feet.map((h) => h.slice()));
+    const tabs: Array<[number, number]> = [[yc - 18, yc - 12], [yc + 12, yc + 18]];
+    for (const [a, b] of tabs) structural.push(slot(sx, sx + 3, a, b));
+    if (yc === sonarYs[0]) sensorFlat.push({ id: 'sonar_holder', name: 'Ultrasonic sensor holder', name_ar: 'حامل حساس المسافة', quantity: sonarYs.length, thickness_mm: 3, outline: tabbedRect(yc - 24, T, yc + 24, T + 24, tabs, 'bottom', T), holes: eyes });
+  }
+  if (!sonarYs.length && tof) {
+    const plate = rect(-12, T, 12, T + 18);
+    const pins = [circle(-8, T + 13, HOLE_R, 12), circle(8, T + 13, HOLE_R, 12)];
+    sensorMeshes.push(plateYZ(plate, pins, sx, 3));
+    const feet = [circle(sx - 4, -11, HOLE_R, 14), circle(sx - 4, 11, HOLE_R, 14)];
+    sensorMeshes.push(extrude(rect(sx - 8, -15, sx, 15), feet, T, 2 * T));
+    sensorMeshes.push(ribXZ(sx, 2 * T, -6, 8, -1, 2));
+    structural.push(...feet.map((h) => h.slice()));
+    const tabs: Array<[number, number]> = [[-9, -4], [4, 9]];
+    for (const [a, b] of tabs) structural.push(slot(sx, sx + 3, a, b));
+    sensorFlat.push({ id: 'tof_holder', name: 'Distance sensor holder', name_ar: 'حامل حساس المسافة', quantity: 1, thickness_mm: 3, outline: tabbedRect(-12, T, 12, T + 18, tabs, 'bottom', T), holes: pins });
+  }
+
+  let lineGap: number | null = null;
+  let lineBox: Mesh | null = null;
+  if (ls) {
+    const st = 3; // sensor board plus emitters
+    const holes = [circle(0, -ls.hole_dx / 2, SCREWS[ls.screw].r, 14), circle(0, ls.hole_dx / 2, SCREWS[ls.screw].r, 14)];
+    const targetZ = groundZ + ls.gap + st; // underside of the sensor plate
+    lineGap = targetZ - st - groundZ;
+    if (!isSumo) {
+      // Line follower: the array rides ahead of the deck on a drop bracket
+      // (tongue under the deck with two M3 screws, upright, plate, two ribs).
+      const px = L + 2 + ls.d / 2 + 2;
+      sensorMeshes.push(extrude(rect(L - 16, -10, L - 2, 10), [circle(L - 9, -5, HOLE_R, 14), circle(L - 9, 5, HOLE_R, 14)], -T, 0));
+      sensorMeshes.push(box(L - 2, -10, targetZ + T, L + 2, 10, 0));
+      const outline = rect(L - 2, -ls.w / 2 - 2, L + ls.d + 6, ls.w / 2 + 2);
+      const plateHoles = holes.map((h) => h.map(([x, y]) => [x + px, y] as P2));
+      sensorMeshes.push(extrude(outline, plateHoles, targetZ, targetZ + T));
+      for (const y0 of [-10, 8]) sensorMeshes.push(ribXZ(L + 2, targetZ + T, 8, Math.min(8, -targetZ - T - 1), y0, 2));
+      structural.push(circle(L - 9, -5, HOLE_R, 14), circle(L - 9, 5, HOLE_R, 14));
+      sensorFlat.push({ id: 'line_sensor_plate', name: 'Line sensor plate', name_ar: 'صفيحة حساس الخط', quantity: 1, thickness_mm: T, outline, holes: plateHoles });
+      lineBox = box(px - ls.d / 2, -ls.w / 2, targetZ - st, px + ls.d / 2, ls.w / 2, targetZ);
+    } else {
+      // Sumo edge sensor: under the deck, behind the wedge, hung on two posts.
+      const x1 = L - 14;
+      const x0 = x1 - ls.d - 8;
+      const px = (x0 + x1) / 2;
+      const postY = Math.min(25, ls.hole_dx / 2 - 8);
+      const posts = [circle(px, -postY, HOLE_R, 14), circle(px, postY, HOLE_R, 14)];
+      const outline = rect(x0, -ls.w / 2 - 2, x1, ls.w / 2 + 2);
+      const plateHoles = [...holes.map((h) => h.map(([x, y]) => [x + px, y] as P2)), ...posts];
+      sensorMeshes.push(extrude(outline, plateHoles, targetZ, targetZ + T));
+      for (const y of [-postY, postY]) sensorMeshes.push(tube(px, y, targetZ + T, 0, 4, HOLE_R, 16));
+      structural.push(...posts.map((h) => h.slice()));
+      sensorFlat.push({ id: 'edge_sensor_plate', name: 'Edge sensor plate', name_ar: 'صفيحة حساس الحافة', quantity: 1, thickness_mm: T, outline, holes: plateHoles });
+      lineBox = box(px - ls.d / 2, -ls.w / 2, targetZ - st, px + ls.d / 2, ls.w / 2, targetZ);
+    }
+  }
+
+  let wedgeTipX = L;
+  if (isSumo) {
+    // Angled wedge (about 35°) under the front edge; its lip rides on the floor
+    // and is the robot's front support. Flange under the deck, three M3 screws.
+    const zb = groundZ + 0.3;
+    const run = wedgeRun;
+    wedgeTipX = L + run;
+    const half = W / 2 - 2;
+    const screws = [-(W / 2 - 6), 0, W / 2 - 6].map((y) => circle(L - 7, y, HOLE_R, 14));
+    sensorMeshes.push(extrude(rect(L - 12, -half, L, half), screws, -T, 0)); // flange under the deck
+    const profile: P2[] = [[L, -T], [L + run, zb], [L + run, zb + 1.2], [L + 3, 0], [L, 0]];
+    sensorMeshes.push(plateXZ(profile, [], -half, 2 * half)); // the blade
+    structural.push(...screws.map((h) => h.slice()));
+    sensorFlat.push({ id: 'sumo_wedge', name: 'Front wedge (bend or print)', name_ar: 'الإسفين الأمامي', quantity: 1, thickness_mm: 3, outline: rect(-half, 0, half, Math.hypot(run, -zb) + 12), holes: [] });
+  }
+
+  // ---- Deck ------------------------------------------------------------------
+  const outline: P2[] = roundedRect(0, -W / 2, L, W / 2, 8);
+  settleParts(placed, outline, structural, 2, L - frontAllowance, W / 2 - 3);
+  const mounts = boardMounts(placed);
+  const extras: P2[][] = [];
+  for (const p of placed.filter((pp) => pp.kind === 'battery')) {
+    extras.push(rect(p.x - 10, p.y - p.w / 2 - 6, p.x - 2, p.y - p.w / 2 - 2));
+    extras.push(rect(p.x - 10, p.y + p.w / 2 + 2, p.x - 2, p.y + p.w / 2 + 6));
+  }
+  // Cable pass-through near each axle: first free spot, left out if there is none.
+  const taken = cleanHoles(outline, [...structural, ...mounts.holes, ...extras]);
+  const passX = [rearAxleX + R + 14, ...(fourWheel ? [L - rearAxleX - R - 28] : [])];
+  for (const px of passX) {
+    for (const [dx, dy] of [[0, 0], [6, 0], [-6, 0], [0, 12], [0, -12], [12, 0], [6, 12], [6, -12], [18, 0], [-12, 0]]) {
+      const h = roundedRect(px + dx, -7 + dy, px + dx + 14, 7 + dy, 3);
+      if (holeFits(outline, taken, h)) {
+        taken.push(h);
+        extras.push(h);
+        break;
+      }
+    }
+  }
+  const wanted = [...structural, ...mounts.holes, ...extras];
+  const deckHoles = cleanHoles(outline, wanted);
+  const structuralKept = cleanHoles(outline, structural).length;
+  const standoffs = keptStandoffs(mounts.standoffs, deckHoles);
   const railBoxes: Array<[number, number, number, number, number]> = [];
   for (const p of placed.filter((pp) => pp.kind === 'battery')) {
     railBoxes.push([p.x - p.l / 2, p.y - p.w / 2 - 3, p.x + p.l / 2, p.y - p.w / 2 - 1, 8]);
     railBoxes.push([p.x - p.l / 2, p.y + p.w / 2 + 1, p.x + p.l / 2, p.y + p.w / 2 + 3, 8]);
     railBoxes.push([p.x - p.l / 2 - 3, p.y - p.w / 2 - 3, p.x - p.l / 2 - 1, p.y + p.w / 2 + 3, 8]);
   }
-  for (const [rx0, ry0, rx1, ry1, rh] of railBoxes) bayRails.push(box(rx0, ry0, T, rx1, ry1, T + rh));
+  // A deck longer than the printer bed is cut in two where no hole, standoff
+  // or battery rail crosses, and joined by a splice plate underneath.
+  const split = L > PRINT_BED.x - 2 ? findSplit(outline, L, W, deckHoles, standoffs, railBoxes) : null;
+  if (split) deckHoles.push(...split.holes);
+  const rails = railBoxes.map(([rx0, ry0, rx1, ry1, rh]) => box(rx0, ry0, T, rx1, ry1, T + rh));
   flat.push({
     id: 'main_deck',
     name: 'Main deck',
@@ -473,116 +909,56 @@ function wheeled(type: RobotType, items: QuoteItem[], fourWheel: boolean): Mecha
     quantity: 1,
     thickness_mm: T,
     outline,
-    shape: { kind: 'rounded_rect', x0, y0: -W / 2, x1, y1: W / 2, r: 8 },
+    shape: { kind: 'rounded_rect', x0: 0, y0: -W / 2, x1: L, y1: W / 2, r: 8 },
     holes: deckHoles,
-    standoffs: placed.flatMap((p) => boardHolesWorld(p)),
+    standoffs: standoffs.map((s) => s.at),
+    standoff_screws: standoffs.map((s) => s.screw),
     rails: railBoxes,
   });
+  if (motorFlat) flat.push(motorFlat);
+  flat.push(...casterFlat, ...sensorFlat);
 
-  // Motor brackets: a vertical tab on the inboard face of each motor with the
-  // motor's through-bolt holes, plus a short outboard lip.
-  const brackets: Mesh[] = [];
-  for (const slot of motorSlots) {
-    const tabL = Math.min(m.l - 6, 34);
-    const tabX0 = slot.xRear + (m.axleX > 0 ? m.axleX + 3 : 3);
-    const holesTab: P2[][] = m.bracketHoles.length
-      ? m.bracketHoles.map(([hx, hz]) => circle(slot.xRear + hx, motorZBot + hz, HOLE_R, 14))
-      : [circle(tabX0 + tabL / 2, motorZBot + m.h / 2, 2.6, 16)];
-    const yFace = slot.side === 1 ? motorInnerY - T : -motorInnerY;
-    brackets.push(plateXZ(rect(tabX0, motorZBot, tabX0 + tabL, 0), holesTab, yFace, T));
-    if (slot === motorSlots[0]) {
-      flat.push({
-        id: 'motor_bracket',
-        name: 'Motor bracket',
-        name_ar: 'حامل الموتور',
-        quantity: motorSlots.length,
-        thickness_mm: T,
-        outline: rect(tabX0, motorZBot, tabX0 + tabL, 0),
-        holes: holesTab,
-      });
-    }
-    // Gusset tying the tab to the plate.
-    const gy = slot.side === 1 ? yFace - 6 : yFace + T;
-    brackets.push(box(tabX0 + tabL / 2 - 2, gy, -6, tabX0 + tabL / 2 + 2, gy + 6, 0));
-    if (!m.bracketHoles.length) {
-      // Round-motor clamp: a ring section around the body.
-      const ringY = slot.side === 1 ? W / 2 - m.w / 2 - 3 : -(W / 2 - m.w / 2 - 3);
-      brackets.push(translate(plateYZ(rect(ringY - m.w / 2 - 3, motorZBot - 3, ringY + m.w / 2 + 3, 0), [circle(ringY, axleZ, m.h / 2 + 0.3, 28)], tabX0, 8), 0, 0, 0));
-    }
+  const printed: PrintedPart[] = [];
+  if (split) {
+    const c = split.x;
+    const side = (left: boolean) => {
+      const outl = clipX(outline, c, left);
+      const hs = deckHoles.filter((h) => (left ? bboxOf(h)[2] < c : bboxOf(h)[0] > c));
+      const so = standoffs.filter((s) => (left ? s.at[0] < c : s.at[0] > c));
+      const rs = railBoxes.filter((r) => (left ? r[2] < c : r[0] > c)).map(([rx0, ry0, rx1, ry1, rh]) => box(rx0, ry0, T, rx1, ry1, T + rh));
+      return merge(extrude(outl, hs, 0, T), ...so.map((s) => standoffMesh(s, T)), ...rs);
+    };
+    const rear = side(true);
+    const front = side(false);
+    const splice = extrude(roundedRect(c - 14, -W / 2 + 12, c + 14, W / 2 - 12, 4), split.holes.map((h) => h.slice()), -T, 0);
+    printed.push({ name: 'Main deck, rear half', name_ar: 'الصفيحة الرئيسية، النص الخلفي', mesh: rear, volume_cm3: volumeCm3(rear) });
+    printed.push({ name: 'Main deck, front half', name_ar: 'الصفيحة الرئيسية، النص الأمامي', mesh: front, volume_cm3: volumeCm3(front) });
+    printed.push({ name: 'Splice plate', name_ar: 'صفيحة الوصل', mesh: splice, volume_cm3: volumeCm3(splice) });
+  } else {
+    const deckMesh = merge(extrude(outline, deckHoles, 0, T), ...standoffs.map((s) => standoffMesh(s, T)), ...rails);
+    printed.push({ name: 'Main deck', name_ar: 'الصفيحة الرئيسية', mesh: deckMesh, volume_cm3: volumeCm3(deckMesh) });
   }
-
-  // Caster pillar.
-  const casterParts: Mesh[] = [];
-  if (!fourWheel && casterPillar > 1) {
-    casterParts.push(tube(casterX, -16, -casterPillar, 0, 4, HOLE_R, 16));
-    casterParts.push(tube(casterX, 16, -casterPillar, 0, 4, HOLE_R, 16));
-    casterParts.push(extrude(roundedRect(casterX - 6, -22, casterX + 6, 22, 3), [circle(casterX, -16, HOLE_R, 14), circle(casterX, 16, HOLE_R, 14)], -casterPillar - 3, -casterPillar));
-    flat.push({
-      id: 'caster_plate',
-      name: 'Caster plate',
-      name_ar: 'صفيحة العجلة الكروية',
-      quantity: 1,
-      thickness_mm: T,
-      outline: roundedRect(casterX - 6, -22, casterX + 6, 22, 3),
-      holes: [circle(casterX, -16, HOLE_R, 14), circle(casterX, 16, HOLE_R, 14)],
-    });
-  }
-
-  // Front sensor mounts.
-  const sensorParts: Mesh[] = [];
-  if (ultrasonic) {
-    // Vertical HC-SR04 holder at the front edge: two Ø16.5 openings, 26 mm apart.
-    const sx = L - 6;
-    const holder = plateYZ(rect(-24, T, 24, T + 24), [circle(-13, T + 12, 8.3, 28), circle(13, T + 12, 8.3, 28)], sx, 3);
-    flat.push({ id: 'sonar_holder', name: 'Ultrasonic sensor holder', name_ar: 'حامل حساس المسافة', quantity: 1, thickness_mm: 3, outline: rect(-24, T, 24, T + 24), holes: [circle(-13, T + 12, 8.3, 28), circle(13, T + 12, 8.3, 28)] });
-    sensorParts.push(holder, box(sx - 10, -24, T, sx, -21, T + 10), box(sx - 10, 21, T, sx, 24, T + 10));
-  } else if (tof) {
-    sensorParts.push(plateYZ(rect(-12, T, 12, T + 18), [circle(-8, T + 13, HOLE_R, 12), circle(8, T + 13, HOLE_R, 12)], L - 6, 3));
-    flat.push({ id: 'tof_holder', name: 'Distance sensor holder', name_ar: 'حامل حساس المسافة', quantity: 1, thickness_mm: 3, outline: rect(-12, T, 12, T + 18), holes: [circle(-8, T + 13, HOLE_R, 12), circle(8, T + 13, HOLE_R, 12)] });
-  }
-  let lineDrop = 0;
-  if (hasLine) {
-    // Drop bracket so the IR array rides 5 mm above the floor in front of the plate.
-    const targetZ = groundZ + 5 + 2;
-    lineDrop = -targetZ;
-    const armX0 = L - 14;
-    const armX1 = L + 14;
-    const sensorW = lineSensor?.model === 'TCRT5000-5CH' ? 80 : lineSensor?.model === 'LINE-16CH' ? 110 : 76;
-    sensorParts.push(box(armX0, -10, 0, L - 2, 10, T)); // tongue under the plate
-    sensorParts.push(box(L - 2, -10, targetZ, L + 2, 10, T)); // vertical drop
-    sensorParts.push(extrude(rect(L - 2, -sensorW / 2, armX1, sensorW / 2), [circle(L + 8, -sensorW / 2 + 5, HOLE_R, 12), circle(L + 8, sensorW / 2 - 5, HOLE_R, 12)], targetZ, targetZ + T));
-    flat.push({ id: 'line_sensor_plate', name: 'Line sensor plate', name_ar: 'صفيحة حساس الخط', quantity: 1, thickness_mm: T, outline: rect(L - 2, -sensorW / 2, armX1, sensorW / 2), holes: [circle(L + 8, -sensorW / 2 + 5, HOLE_R, 12), circle(L + 8, sensorW / 2 - 5, HOLE_R, 12)] });
-  }
-  if (isSumo) {
-    // Low pushing wedge across the front.
-    sensorParts.push(plateYZ([[-W / 2, groundZ + 2], [W / 2, groundZ + 2], [W / 2, 0], [-W / 2, 0]], [], L, 3));
-    flat.push({ id: 'sumo_wedge', name: 'Front wedge', name_ar: 'الإسفين الأمامي', quantity: 1, thickness_mm: 3, outline: [[-W / 2, groundZ + 2], [W / 2, groundZ + 2], [W / 2, 0], [-W / 2, 0]], holes: [] });
-  }
-
-  const chassisMesh = merge(plate, ...standoffs, ...bayRails, ...(m.bracketHoles.length ? [] : []));
-  printed.push({ name: 'Main deck', name_ar: 'الصفيحة الرئيسية', mesh: chassisMesh, volume_cm3: volumeCm3(chassisMesh) });
-  const bracketMesh = merge(...brackets);
-  printed.push({ name: `Motor brackets ×${motorSlots.length}`, name_ar: `حوامل المواتير ×${motorSlots.length}`, mesh: bracketMesh, volume_cm3: volumeCm3(bracketMesh) });
-  if (casterParts.length) {
-    const c = merge(...casterParts);
+  const bracketMesh = merge(...bracketMeshes);
+  const bracketName = roundMotor ? `Motor clamps ×${2 * slots.length}` : `Motor brackets ×${slots.length}`;
+  const bracketNameAr = roundMotor ? `مشابك المواتير ×${2 * slots.length}` : `حوامل المواتير ×${slots.length}`;
+  printed.push({ name: bracketName, name_ar: bracketNameAr, mesh: bracketMesh, volume_cm3: volumeCm3(bracketMesh), flip: true });
+  if (casterMeshes.length) {
+    const c = merge(...casterMeshes);
     printed.push({ name: 'Caster pillar', name_ar: 'عمود العجلة الكروية', mesh: c, volume_cm3: volumeCm3(c) });
   }
-  if (sensorParts.length) {
-    const s = merge(...sensorParts);
-    printed.push({ name: 'Sensor mounts', name_ar: 'حوامل الحساسات', mesh: s, volume_cm3: volumeCm3(s) });
+  if (sensorMeshes.length) {
+    const s = merge(...sensorMeshes);
+    printed.push({ name: isSumo ? 'Wedge and sensor mounts' : 'Sensor mounts', name_ar: isSumo ? 'الإسفين وحوامل الحساسات' : 'حوامل الحساسات', mesh: s, volume_cm3: volumeCm3(s) });
   }
 
   // ---- Assembly (purchased parts as simple solids) ------------------------
   const assembly: AssemblyPart[] = printed.map((p) => ({ name: p.name, role: 'printed', color: '#FFCF94', printed: true, mesh: p.mesh }));
-  for (const slot of motorSlots) {
-    const y0 = slot.side === 1 ? motorInnerY : -motorInnerY - m.w;
-    assembly.push(...gearmotorParts(motorItem?.name ?? 'Motor', m, slot.xRear, y0, motorZBot, slot.side, motorItem?.model ?? 'TT-1:48'));
-    void motorZTop;
-    const axleX = slot.xRear + (m.axleX || m.l - 8);
-    const wy0 = slot.side === 1 ? W / 2 + 2 : -W / 2 - 2 - m.wheelW;
-    assembly.push(...wheelParts(axleX, axleZ, wy0, m.wheelW, m.wheelR, slot.side));
+  for (const s of slots) {
+    assembly.push(...gearmotorParts(motorItem?.name ?? 'Motor', m, s, motorZBot, W));
+    const wy0 = s.side === 1 ? W / 2 + 2 : -W / 2 - 2 - m.wheelW;
+    assembly.push(...wheelParts(s.axleX, axleZ, wy0, m.wheelW, m.wheelR, s.side));
   }
-  if (!fourWheel) {
+  if (useCaster) {
     assembly.push({ name: 'Ball caster', role: 'caster', color: '#868e96', printed: false, mesh: cylinder(casterX, 0, groundZ + 9, -casterPillar - 3, 11, 20) });
     assembly.push({ name: 'Ball', role: 'caster', color: '#dee2e6', printed: false, mesh: merge(cylinder(casterX, 0, groundZ + 2, groundZ + 9, 7.5, 18), cylinder(casterX, 0, groundZ, groundZ + 2, 5, 14)) });
   }
@@ -590,73 +966,253 @@ function wheeled(type: RobotType, items: QuoteItem[], fourWheel: boolean): Mecha
     const z0 = p.kind === 'board' && boardHolesWorld(p).length ? T + 6 : T;
     assembly.push(...moduleParts(p.item.name, p.item.role, p.item.model, p.x - p.l / 2, p.y - p.w / 2, z0, p.l, p.w, Math.min(p.h, 30), p.color));
   }
-  if (ultrasonic) {
-    const sx = L - 3;
-    assembly.push({ name: ultrasonic.name, role: 'distance_sensor', color: '#1c7ed6', printed: false, mesh: box(sx - 4, -22.5, T + 2, sx - 2, 22.5, T + 22) });
-    assembly.push({ name: ultrasonic.name, role: 'distance_sensor', color: '#ced4da', printed: false, mesh: merge(cylinderX(-13, T + 12, sx - 2, sx + 12, 8, 24), cylinderX(13, T + 12, sx - 2, sx + 12, 8, 24)) });
-    assembly.push({ name: ultrasonic.name, role: 'distance_sensor', color: '#495057', printed: false, mesh: merge(cylinderX(-13, T + 12, sx + 12, sx + 12.4, 6, 20), cylinderX(13, T + 12, sx + 12, sx + 12.4, 6, 20)) });
-  } else if (tof) {
-    assembly.push({ name: tof.name, role: 'distance_sensor', color: '#212529', printed: false, mesh: box(L - 2, -10, T + 6, L, 10, T + 18) });
+  for (const yc of sonarYs) {
+    const ax = sx + 3;
+    assembly.push({ name: ultrasonic!.name, role: 'distance_sensor', color: '#1c7ed6', printed: false, mesh: box(ax, yc - 22.5, T + 2, ax + 1.6, yc + 22.5, T + 22) });
+    assembly.push({ name: ultrasonic!.name, role: 'distance_sensor', color: '#ced4da', printed: false, mesh: merge(cylinderX(yc - 13, T + 12, ax - 3, ax + 12, 8, 24), cylinderX(yc + 13, T + 12, ax - 3, ax + 12, 8, 24)) });
+    assembly.push({ name: ultrasonic!.name, role: 'distance_sensor', color: '#495057', printed: false, mesh: merge(cylinderX(yc - 13, T + 12, ax + 12, ax + 12.4, 6, 20), cylinderX(yc + 13, T + 12, ax + 12, ax + 12.4, 6, 20)) });
   }
-  if (hasLine) {
-    const sensorW = lineSensor?.model === 'TCRT5000-5CH' ? 80 : lineSensor?.model === 'LINE-16CH' ? 110 : 76;
-    const z = -lineDrop;
-    assembly.push({ name: lineSensor?.name ?? 'Line sensor', role: 'line_sensor', color: '#2b8a3e', printed: false, mesh: box(L + 2, -sensorW / 2 + 2, z - 3, L + 14, sensorW / 2 - 2, z) });
+  if (!sonarYs.length && tof) assembly.push({ name: tof.name, role: 'distance_sensor', color: '#212529', printed: false, mesh: box(sx + 3, -10, T + 6, sx + 5, 10, T + 18) });
+  if (lineBox) assembly.push({ name: lineSensor?.name ?? 'Line sensor', role: 'line_sensor', color: '#2b8a3e', printed: false, mesh: lineBox });
+  if (servo && ultrasonic) assembly.push({ name: servo.name, role: 'servo', color: '#1c7ed6', printed: false, mesh: box(L - 30, -6, T, L - 18, 6, T + 22) });
+
+  // ---- Engineering checks --------------------------------------------------
+  const footprint: [number, number] = [Math.round(Math.max(wedgeTipX, ls && !isSumo ? L + ls.d + 6 : L, ultrasonic ? sx + 15.4 : L)), Math.round(W + 2 * (m.wheelW + 2))];
+  const support = useCaster ? { front: casterX, rear: rearAxleX } : isSumo ? { front: wedgeTipX, rear: rearAxleX } : fourWheel ? { front: L - rearAxleX, rear: rearAxleX } : null;
+  const masses: Array<{ g: number; x: number; y: number }> = [];
+  for (const p of printed) masses.push({ g: p.volume_cm3 * 1.24 * 0.6, x: L / 2, y: 0 });
+  for (const s of slots) masses.push({ g: m.mass_g + m.wheel_mass_g, x: s.axleX, y: s.side * (W / 2) });
+  if (useCaster) masses.push({ g: 15, x: casterX, y: 0 });
+  for (const p of placed) masses.push({ g: MASS_G[p.item.model] ?? MASS_G[p.item.role === 'battery' ? 'OWNED_BATTERY' : 'OWNED'] ?? 10, x: p.x, y: p.y });
+  for (const yc of sonarYs) masses.push({ g: MASS_G['HC-SR04'], x: sx, y: yc });
+  if (tof && !sonarYs.length) masses.push({ g: MASS_G[tof.model] ?? 3, x: sx, y: 0 });
+  if (lineSensor && lineBox) masses.push({ g: MASS_G[lineSensor.model] ?? 8, x: isSumo ? L - 26 : L + 10, y: 0 });
+  if (servo) masses.push({ g: (MASS_G[servo.model] ?? 10) * Math.max(1, servo.quantity), x: L - 24, y: 0 });
+  const placedIds = new Set([...placed.map((p) => p.item), ultrasonic, tof, lineSensor, servo, motorItem].filter(Boolean));
+  const unweighed = items.filter((i) => !placedIds.has(i) && !['chassis', 'frame_kit', 'drone_frame'].includes(i.role) && i.role !== 'drive_motor');
+  for (const i of unweighed) if (MASS_G[i.model]) masses.push({ g: MASS_G[i.model] * Math.max(1, i.quantity), x: L / 2, y: 0 });
+  const analysis = analyse(masses, unweighed.filter((i) => !MASS_G[i.model]).length, m, slots.length, support, fourWheel, footprint);
+
+  const checks = commonChecks(printed, wanted.length + (split?.holes.length ?? 0), deckHoles.length, structural.length - structuralKept);
+  checks.push(...driveChecks(analysis, m, useCaster, isSumo, balancing, fourWheel));
+  if (ls && lineGap !== null) {
+    const ok = lineGap >= ls.gap_range[0] && lineGap <= ls.gap_range[1];
+    checks.push({ id: 'line_gap', status: ok ? 'ok' : 'warn', label_en: 'Line sensor height', label_ar: 'ارتفاع حساس الخط', value_en: `${lineGap.toFixed(1)} mm above the floor (${ls.src})`, value_ar: `${lineGap.toFixed(1)} ملم عن الأرض (المدى المناسب ${ls.gap_range[0]}–${ls.gap_range[1]} ملم)` });
   }
-  if (servo && ultrasonic) {
-    assembly.push({ name: servo.name, role: 'servo', color: '#1c7ed6', printed: false, mesh: box(L - 30, -6, T, L - 18, 6, T + 22) });
+  if (sonarYs.length) {
+    const h = T + 12 - groundZ;
+    checks.push({ id: 'sonar_height', status: h >= 25 ? 'ok' : 'warn', label_en: 'Ultrasonic sensor height', label_ar: 'ارتفاع حساس المسافة', value_en: `${h.toFixed(0)} mm above the floor${h >= 25 ? ', high enough that the floor does not echo' : '; below 25 mm the floor can echo back'}`, value_ar: `${h.toFixed(0)} ملم عن الأرض${h >= 25 ? '، كافي عشان الأرض ما تعطي صدى' : '؛ أقل من 25 ملم ممكن الأرض ترجع صدى'}` });
+  }
+  const clearance = roundMotor ? m.wheelR - m.h / 2 - 3.3 : m.wheelR - m.h / 2;
+  checks.push({ id: 'clearance', status: clearance >= 5 ? 'ok' : 'warn', label_en: 'Ground clearance', label_ar: 'الارتفاع عن الأرض', value_en: `${clearance.toFixed(0)} mm under the lowest motor part`, value_ar: `${clearance.toFixed(0)} ملم تحت أوطى نقطة بالمواتير` });
+  if (isSumo) {
+    const ok = footprint[0] <= 200 && footprint[1] <= 200 && analysis.mass_g <= 3000;
+    checks.push({ id: 'sumo_class', status: ok ? 'ok' : 'warn', label_en: 'Sumo class (20 × 20 cm, 3 kg)', label_ar: 'فئة السومو (20 × 20 سم، 3 كغ)', value_en: `${footprint[0]} × ${footprint[1]} mm with wheels and wedge, about ${analysis.mass_g} g`, value_ar: `${footprint[0]} × ${footprint[1]} ملم مع العجلات والإسفين، تقريباً ${analysis.mass_g} غرام` });
   }
 
+  const dropped = wanted.length - deckHoles.length;
   const notes_en = [
-    `Deck ${L.toFixed(0)} × ${W.toFixed(0)} mm, ${T} mm thick; ${motorSlots.length} motors under the deck, ground clearance ${(-groundZ - m.h).toFixed(0)} mm under the motors.`,
-    `Board standoffs follow each module's hole pattern; modules without holes get cable-tie slots.`,
-    !fourWheel ? `Front ball caster on a ${casterPillar.toFixed(0)} mm pillar keeps the deck level with ${m.wheelR * 2} mm wheels.` : 'Four-wheel layout: no caster needed.',
-    hasLine ? 'The IR array is held 5 mm above the floor by the front drop bracket.' : '',
-    oversize ? `Footprint is over the 20 × 20 cm sumo class limit with these parts; use a smaller battery or stack the boards.` : '',
-    'Holes are M3 clearance (3.2 mm). Check every module against these sizes before printing; module sizes vary between sellers.',
+    `Deck ${L.toFixed(0)} × ${W.toFixed(0)} mm, ${T} mm thick; overall ${footprint[0]} × ${footprint[1]} mm with wheels.`,
+    roundMotor
+      ? `${slots.length} round gearmotors mounted across the robot (shaft to the wheel) in ${2 * slots.length} ring clamps, each screwed to the deck with two M3 screws.`
+      : `${slots.length} TT motors on L-brackets: the motor's two through-bolts on the upright, two M3 screws through the deck into the flange, two ribs in the corner.`,
+    'Each board stands on its own screw size (M2, M2.5 or M3, from the maker\'s drawing); boards without holes get cable-tie slots.',
+    useCaster ? `Front ball caster on a ${casterPillar.toFixed(0)} mm pillar keeps the deck level with ${m.wheelR * 2} mm wheels.` : isSumo ? 'No caster: the wedge lip rides on the floor and is the front support.' : fourWheel ? 'Four-wheel layout: no caster needed.' : 'No caster: a balancing robot stands on its two wheels.',
+    ls && lineGap !== null ? `${isSumo ? 'Edge' : 'Line'} sensor held ${lineGap.toFixed(1)} mm above the floor.` : '',
+    split ? `The deck is longer than a ${PRINT_BED.x} mm printer bed, so it prints in two halves cut at ${split.x.toFixed(0)} mm and joined by a splice plate with four M3 screws (the laser-cut deck stays one piece).` : '',
+    'Laser-cut kit: brackets and holders have tabs that drop into slots in the deck.',
+    dropped ? `${dropped} board hole(s) overlapped a structural hole and were left out; fix that board with a cable tie.` : '',
+    'Check each module against these sizes before printing; module sizes vary between sellers.',
   ].filter(Boolean);
   const notes_ar = [
-    `الصفيحة ${L.toFixed(0)} × ${W.toFixed(0)} ملم بسماكة ${T} ملم، و${motorSlots.length} مواتير تحتها، والارتفاع عن الأرض تحت المواتير ${(-groundZ - m.h).toFixed(0)} ملم.`,
-    'أعمدة تثبيت اللوحات على نفس مواقع ثقوبها، واللوحات اللي بدون ثقوب إلها فتحات لربطات بلاستيك.',
-    !fourWheel ? `العجلة الكروية قدّام على عمود ${casterPillar.toFixed(0)} ملم عشان الصفيحة تضل مستوية مع عجلات ${m.wheelR * 2} ملم.` : 'التصميم رباعي العجلات، ما في داعي لعجلة كروية.',
-    hasLine ? 'حامل أمامي نازل بيثبت حساس الخط على ارتفاع 5 ملم عن الأرض.' : '',
-    oversize ? 'المقاس أكبر من حد فئة السومو 20 × 20 سم بهالقطع؛ استخدم بطارية أصغر أو ركّب اللوحات فوق بعض.' : '',
-    'الثقوب مقاس M3 (3.2 ملم). قيس كل موديول قبل الطباعة لأن المقاسات بتختلف بين البائعين.',
+    `الصفيحة ${L.toFixed(0)} × ${W.toFixed(0)} ملم بسماكة ${T} ملم؛ المقاس الكلي مع العجلات ${footprint[0]} × ${footprint[1]} ملم.`,
+    roundMotor
+      ? `${slots.length} مواتير دائرية مركبة بالعرض (المحور طالع للعجلة) بـ ${2 * slots.length} مشابك حلقية، كل مشبك بينربط بالصفيحة ببرغيين M3.`
+      : `${slots.length} مواتير TT على حوامل L: براغي الموتور بالجزء القائم، وبرغيين M3 من الصفيحة للشفة، وضلعين تقوية بالزاوية.`,
+    'كل لوحة إلها أعمدة بمقاس براغيها (M2 أو M2.5 أو M3 حسب رسمة الشركة)، واللوحات اللي بدون ثقوب إلها فتحات لربطات بلاستيك.',
+    useCaster ? `العجلة الكروية قدّام على عمود ${casterPillar.toFixed(0)} ملم عشان الصفيحة تضل مستوية مع عجلات ${m.wheelR * 2} ملم.` : isSumo ? 'ما في عجلة كروية: طرف الإسفين بيمشي على الأرض وهو السند الأمامي.' : fourWheel ? 'التصميم رباعي العجلات، ما في داعي لعجلة كروية.' : 'ما في عجلة كروية: روبوت التوازن واقف على عجلتين.',
+    ls && lineGap !== null ? `حساس ${isSumo ? 'الحافة' : 'الخط'} على ارتفاع ${lineGap.toFixed(1)} ملم عن الأرض.` : '',
+    split ? `الصفيحة أطول من طابعة ${PRINT_BED.x} ملم، فبتنطبع نصّين مقصوصين عند ${split.x.toFixed(0)} ملم وبينوصلوا بصفيحة وصل وأربع براغي M3 (نسخة الليزر قطعة وحدة).` : '',
+    'نسخة القص بالليزر: الحوامل إلها ألسنة بتدخل بفتحات بالصفيحة.',
+    dropped ? `${dropped} ثقب للوحات كان فوق ثقب تثبيت فانشال؛ اربط هاللوحة بربطة بلاستيك.` : '',
+    'قيس كل موديول قبل الطباعة لأن المقاسات بتختلف بين البائعين.',
   ].filter(Boolean);
 
-  return finish(fourWheel ? 'wheeled-4wd' : 'wheeled-2wd', { length_mm: L, width_mm: W, thickness_mm: T }, -groundZ, printed, assembly, notes_en, notes_ar, flat);
+  return finish(fourWheel ? 'wheeled-4wd' : 'wheeled-2wd', { length_mm: L, width_mm: W, thickness_mm: T }, -groundZ, printed, assembly, notes_en, notes_ar, flat, checks, analysis);
+}
+
+// ---------------------------------------------------------------------------
+// Engineering checks
+// ---------------------------------------------------------------------------
+
+const G = 9.81;
+
+function analyse(
+  masses: Array<{ g: number; x: number; y: number }>,
+  unweighed: number,
+  m: MotorDim | null,
+  driven: number,
+  support: { front: number; rear: number } | null,
+  allDriven: boolean,
+  footprint: [number, number],
+): DesignAnalysis {
+  const total = masses.reduce((s, p) => s + p.g, 0) * 1.08; // + wires, screws, nuts
+  const cx = masses.reduce((s, p) => s + p.g * p.x, 0) / Math.max(1, masses.reduce((s, p) => s + p.g, 0));
+  const cy = masses.reduce((s, p) => s + p.g * p.y, 0) / Math.max(1, masses.reduce((s, p) => s + p.g, 0));
+  let share: number | null = null;
+  if (support) share = allDriven ? 1 : Math.min(1, Math.max(0, (support.front - cx) / (support.front - support.rear)));
+  let slope: number | null = null;
+  let speed: number | null = null;
+  let push: number | null = null;
+  if (m && driven) {
+    const kg = total / 1000;
+    const r = m.wheelR / 1000;
+    const usable = m.stall_kgcm * 0.5 * 0.0980665; // N·m, half of stall for continuous driving
+    const drive = (driven * usable) / r; // N at the floor
+    const crr = 0.02;
+    const k = drive / (kg * G);
+    const motorLimit = k >= Math.sqrt(1 + crr * crr) ? 90 : (Math.asin(k / Math.sqrt(1 + crr * crr)) - Math.atan(crr)) * (180 / Math.PI);
+    const mu = 0.7; // rubber on wood or vinyl
+    const grip = Math.atan(mu * (share ?? 1)) * (180 / Math.PI);
+    slope = Math.max(0, Math.round(Math.min(motorLimit, grip, 45)));
+    speed = Math.round(((m.rpm / 60) * 2 * Math.PI * r) * 100) / 100;
+    const stallForce = (driven * m.stall_kgcm * 0.0980665) / r;
+    push = Math.round((Math.min(stallForce, mu * (share ?? 1) * kg * G) / G) * 100) / 100;
+  }
+  return { mass_g: Math.round(total), unweighed, cog_mm: [Math.round(cx), Math.round(cy)], drive_share: share === null ? null : Math.round(share * 100) / 100, max_slope_deg: slope, top_speed_mps: speed, push_kgf: push, footprint_mm: footprint };
+}
+
+/** Bounding box of a part as it sits on the print bed. */
+function bedSize(p: PrintedPart): [number, number, number] {
+  const b = bounds(p.mesh);
+  return [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]];
+}
+
+function commonChecks(printed: PrintedPart[], holesWanted: number, holesKept: number, structuralLost: number): DesignCheck[] {
+  const checks: DesignCheck[] = [];
+  const meshes = printed.map((p) => ({ p, c: checkMesh(p.mesh.tris) }));
+  const closed = meshes.filter((x) => x.c.watertight).length;
+  checks.push({
+    id: 'watertight',
+    status: closed === printed.length ? 'ok' : 'warn',
+    label_en: 'Printable mesh (closed, outward normals)',
+    label_ar: 'المجسم جاهز للطباعة (مغلق واتجاهاته صح)',
+    value_en: `${closed}/${printed.length} parts closed, ${meshes.reduce((s, x) => s + x.c.open_edges, 0)} open edges`,
+    value_ar: `${closed}/${printed.length} قطع مغلقة، ${meshes.reduce((s, x) => s + x.c.open_edges, 0)} حواف مفتوحة`,
+  });
+  const sizes = printed.map((p) => ({ p, s: bedSize(p) }));
+  const fits = (s: [number, number, number]) => {
+    const [a, b] = [Math.max(s[0], s[1]), Math.min(s[0], s[1])];
+    return a <= PRINT_BED.x && b <= PRINT_BED.y && s[2] <= PRINT_BED.z;
+  };
+  const big = sizes.filter((x) => !fits(x.s));
+  const largest = sizes.reduce((a, b) => (b.s[0] * b.s[1] > a.s[0] * a.s[1] ? b : a), sizes[0]);
+  checks.push({
+    id: 'bed',
+    status: big.length ? 'warn' : 'ok',
+    label_en: `Fits a ${PRINT_BED.x} × ${PRINT_BED.y} mm printer`,
+    label_ar: `بتنطبع على طابعة ${PRINT_BED.x} × ${PRINT_BED.y} ملم`,
+    value_en: big.length ? `${big.map((x) => x.p.name).join(', ')} too large: print in two halves or laser-cut` : `largest part ${largest.s[0].toFixed(0)} × ${largest.s[1].toFixed(0)} × ${largest.s[2].toFixed(0)} mm`,
+    value_ar: big.length ? `${big.map((x) => x.p.name_ar).join('، ')} أكبر من الطابعة: اطبعها نصّين أو قصها ليزر` : `أكبر قطعة ${largest.s[0].toFixed(0)} × ${largest.s[1].toFixed(0)} × ${largest.s[2].toFixed(0)} ملم`,
+  });
+  checks.push({
+    id: 'holes',
+    status: holesKept === holesWanted && structuralLost === 0 ? 'ok' : 'warn',
+    label_en: 'Holes clear of each other and the edge',
+    label_ar: 'الثقوب بعيدة عن بعض وعن الحافة',
+    value_en: `${holesKept}/${holesWanted} holes kept (≥ 2 mm to the edge, ≥ 1.5 mm apart)${structuralLost ? `; ${structuralLost} mounting hole(s) lost` : ''}`,
+    value_ar: `${holesKept}/${holesWanted} ثقب انحفظ (2 ملم عن الحافة و1.5 ملم بين الثقوب على الأقل)${structuralLost ? `؛ ${structuralLost} ثقب تثبيت انشال` : ''}`,
+  });
+  return checks;
+}
+
+function driveChecks(a: DesignAnalysis, m: MotorDim, caster: boolean, sumo: boolean, balancing: boolean, fourWheel: boolean): DesignCheck[] {
+  const out: DesignCheck[] = [];
+  const share = a.drive_share;
+  out.push({
+    id: 'mass',
+    status: 'info',
+    label_en: 'Estimated mass and balance point',
+    label_ar: 'الوزن التقديري ونقطة الاتزان',
+    value_en: `about ${a.mass_g} g; balance point ${a.cog_mm[0]} mm from the rear, ${Math.abs(a.cog_mm[1])} mm off centre${a.unweighed ? ` (${a.unweighed} part(s) without a known weight left out)` : ''}`,
+    value_ar: `تقريباً ${a.mass_g} غرام؛ نقطة الاتزان على بعد ${a.cog_mm[0]} ملم من الخلف و${Math.abs(a.cog_mm[1])} ملم عن المنتصف${a.unweighed ? ` (${a.unweighed} قطعة وزنها مش معروف ما انحسبت)` : ''}`,
+  });
+  if (share !== null && !balancing && !fourWheel) {
+    const ok = share >= (sumo ? 0.6 : 0.55) && share <= 0.9;
+    out.push({
+      id: 'traction',
+      status: ok ? 'ok' : 'warn',
+      label_en: 'Weight on the driven wheels',
+      label_ar: 'الوزن على العجلات المحرّكة',
+      value_en: `${Math.round(share * 100)}%${ok ? '' : share < 0.55 ? `: too much on the ${caster ? 'caster' : 'wedge'}, the wheels may slip; move the battery back` : ': the front is light and can lift; move the battery forward'}`,
+      value_ar: `${Math.round(share * 100)}%${ok ? '' : share < 0.55 ? `: الوزن كثير على ${caster ? 'العجلة الكروية' : 'الإسفين'} والعجلات ممكن تتزحلق؛ رجّع البطارية لورا` : ': المقدمة خفيفة وممكن ترتفع؛ قدّم البطارية لقدّام'}`,
+    });
+  }
+  if (a.max_slope_deg !== null) {
+    out.push({
+      id: 'climb',
+      status: a.max_slope_deg >= 10 ? 'ok' : 'warn',
+      label_en: 'Steepest ramp it can climb',
+      label_ar: 'أقصى ميلان بيقدر يطلعه',
+      value_en: `about ${a.max_slope_deg}° (${m.stall_kgcm} kg·cm motors at half stall, grip μ 0.7)`,
+      value_ar: `حوالي ${a.max_slope_deg}° (مواتير ${m.stall_kgcm} كغ·سم على نص عزم التوقف، احتكاك 0.7)`,
+    });
+  }
+  if (a.top_speed_mps !== null) {
+    out.push({ id: 'speed', status: 'info', label_en: 'Top speed (no load)', label_ar: 'السرعة القصوى (بدون حمل)', value_en: `${a.top_speed_mps} m/s at ${m.rpm} rpm with ${m.wheelR * 2} mm wheels`, value_ar: `${a.top_speed_mps} م/ث على ${m.rpm} دورة/دقيقة وعجلات ${m.wheelR * 2} ملم` });
+  }
+  if (sumo && a.push_kgf !== null) {
+    out.push({ id: 'push', status: 'info', label_en: 'Pushing force', label_ar: 'قوة الدفع', value_en: `about ${a.push_kgf} kgf before the wheels slip or the motors stall`, value_ar: `حوالي ${a.push_kgf} كغ قوة قبل ما تتزحلق العجلات أو توقف المواتير` });
+  }
+  return out;
 }
 
 function armDesign(items: QuoteItem[]): MechanicalDesign {
   const servoItem = items.find((i) => i.role === 'servo');
   const big = servoItem && ['MG996R', 'DS3218', 'ST3215'].includes(servoItem.model);
+  // Servo body, mounting-ear span and height from the MG996R / SG90 drawings.
   const sv = big ? { l: 40.7, w: 19.7, h: 42.9, tab: 54.5 } : { l: 22.8, w: 12.2, h: 28.5, tab: 32.5 };
   const deck = deckItems(items);
   const R = 75;
   const outline = circle(0, 0, R, 64);
+  const join = [circle(R - 7, -12, HOLE_R, 14), circle(R - 7, 12, HOLE_R, 14)];
   const holes: P2[][] = [rect(-sv.l / 2 - 0.4, -sv.w / 2 - 0.4, sv.l / 2 + 0.4, sv.w / 2 + 0.4)];
   holes.push(circle(-sv.tab / 2 + 2.5, 0, HOLE_R, 12), circle(sv.tab / 2 - 2.5, 0, HOLE_R, 12));
   [45, 135, 225, 315].forEach((a) => holes.push(circle(Math.cos((a * Math.PI) / 180) * (R - 8), Math.sin((a * Math.PI) / 180) * (R - 8), HOLE_R, 12)));
+  holes.push(...join);
   const baseHoles = cleanHoles(outline, holes);
   const base = extrude(outline, baseHoles, 0, T);
-  // Electronics tray behind the base.
-  const { placed, endX } = packDeck(deck, 110, R + 6);
-  const trayOutline = roundedRect(R - 10, -55, Math.max(endX + 6, R + 40), 55, 6);
-  const trayHoles = cleanHoles(trayOutline, placed.flatMap((p) => {
-    const hw = boardHolesWorld(p);
-    return hw.length ? hw.map(([x, y]) => circle(x, y, HOLE_R, 12)) : zipSlots(p);
-  }));
-  const tray = extrude(trayOutline, trayHoles, 0, T);
+  // Ribs under the base, from the servo pocket out to the skirt, so it does not flex.
+  const ribs: Mesh[] = [];
+  for (const a of [0, 90, 180, 270]) {
+    const r0 = sv.l / 2 + 4;
+    const rib = box(r0, -1.25, -sv.h + 8, R - 2, 1.25, 0);
+    ribs.push(rotateZ(rib, a + 45));
+  }
+  const skirt = tube(0, 0, -sv.h + 8, 0, R, R - 3, 64);
+  const baseMesh = merge(base, skirt, ...ribs);
+
+  // Electronics tray: overlaps the base edge by 14 mm, sits on top of it and
+  // is held by two M3 screws through both.
+  const { placed, endX } = packDeck(deck, 110, R + 6, 8);
+  const tx0 = R - 14;
+  const tx1 = Math.max(endX + 6, R + 40);
+  const trayOutline = roundedRect(tx0, -55, tx1, 55, 6);
+  settleParts(placed, trayOutline, join, R + 2, tx1 - 2, 52);
+  const mounts = boardMounts(placed);
+  const trayWanted = [...join.map((h) => h.slice()), ...mounts.holes];
+  const trayHoles = cleanHoles(trayOutline, trayWanted);
+  const standoffs = keptStandoffs(mounts.standoffs, trayHoles);
+  const tray = merge(extrude(trayOutline, trayHoles, T, 2 * T), ...standoffs.map((s) => standoffMesh(s, 2 * T)));
   const armFlat: FlatPart[] = [
     { id: 'arm_base', name: 'Arm base', name_ar: 'قاعدة الذراع', quantity: 1, thickness_mm: T, outline, shape: { kind: 'circle', cx: 0, cy: 0, r: R }, holes: baseHoles },
-    { id: 'electronics_tray', name: 'Electronics tray', name_ar: 'صينية الإلكترونيات', quantity: 1, thickness_mm: T, outline: trayOutline, shape: { kind: 'rounded_rect', x0: R - 10, y0: -55, x1: Math.max(endX + 6, R + 40), y1: 55, r: 6 }, holes: trayHoles, standoffs: placed.flatMap((p) => boardHolesWorld(p)) },
+    { id: 'electronics_tray', name: 'Electronics tray', name_ar: 'صينية الإلكترونيات', quantity: 1, thickness_mm: T, outline: trayOutline, shape: { kind: 'rounded_rect', x0: tx0, y0: -55, x1: tx1, y1: 55, r: 6 }, holes: trayHoles, standoffs: standoffs.map((s) => s.at), standoff_screws: standoffs.map((s) => s.screw) },
   ];
-  const standoffs = placed.flatMap((p) => boardHolesWorld(p).map(([x, y]) => tube(x, y, T, T + 6, 3.2, HOLE_R, 16)));
-  const skirt = tube(0, 0, -sv.h + 8, 0, R, R - 3, 64);
-  const printedMesh = merge(base, tray, ...standoffs, skirt);
-  const printed: PrintedPart[] = [{ name: 'Arm base and electronics tray', name_ar: 'قاعدة الذراع وصينية الإلكترونيات', mesh: printedMesh, volume_cm3: volumeCm3(printedMesh) }];
-  const assembly: AssemblyPart[] = [{ name: 'Base', role: 'printed', color: '#FFCF94', printed: true, mesh: printedMesh }];
-  // Simplified arm: base servo, two links, gripper.
+  const printed: PrintedPart[] = [
+    { name: 'Arm base', name_ar: 'قاعدة الذراع', mesh: baseMesh, volume_cm3: volumeCm3(baseMesh), flip: true },
+    { name: 'Electronics tray', name_ar: 'صينية الإلكترونيات', mesh: tray, volume_cm3: volumeCm3(tray) },
+  ];
+  const assembly: AssemblyPart[] = printed.map((p) => ({ name: p.name, role: 'printed', color: '#FFCF94', printed: true, mesh: p.mesh }));
   const n = Math.max(3, servoItem?.quantity ?? 4);
   assembly.push({ name: 'Base servo', role: 'servo', color: '#1c7ed6', printed: false, mesh: box(-sv.l / 2, -sv.w / 2, -sv.h + 10, sv.l / 2, sv.w / 2, T + 10) });
   assembly.push({ name: 'Turntable', role: 'printed', color: '#FFCF94', printed: true, mesh: cylinder(0, 0, T + 10, T + 16, 30, 40) });
@@ -669,33 +1225,61 @@ function armDesign(items: QuoteItem[]): MechanicalDesign {
     z += sv.l + linkLen;
   }
   assembly.push({ name: 'Gripper', role: 'gripper', color: '#868e96', printed: false, mesh: merge(box(-15, -4, z, 15, 4, z + 8), box(-15, -4, z + 8, -10, 4, z + 40), box(10, -4, z + 8, 15, 4, z + 40)) });
-  for (const p of placed) assembly.push(...moduleParts(p.item.name, p.item.role, p.item.model, p.x - p.l / 2, p.y - p.w / 2, T + 6, p.l, p.w, Math.min(p.h, 25), p.color));
-  return finish('arm', { length_mm: Math.max(endX + 6, R + 40) + R, width_mm: 2 * R, thickness_mm: T }, sv.h - 8, printed, assembly,
-    [`Ø${2 * R} mm base with a pocket for the ${servoItem?.name ?? 'base servo'} and four M3 table-mount holes; electronics tray behind it.`, 'Links and gripper are shown for scale; print the base first and size the links to the reach you need.'],
-    [`قاعدة قطرها ${2 * R} ملم فيها مكان لـ ${servoItem?.name ?? 'سيرفو القاعدة'} وأربع ثقوب M3 لتثبيتها على الطاولة، ووراها صينية للإلكترونيات.`, 'الأذرع والماسكة معروضة للتوضيح؛ اطبع القاعدة أول، وبعدين حدد طول الأذرع حسب المدى اللي بدك إياه.'], armFlat);
+  for (const p of placed) assembly.push(...moduleParts(p.item.name, p.item.role, p.item.model, p.x - p.l / 2, p.y - p.w / 2, 2 * T + 6, p.l, p.w, Math.min(p.h, 25), p.color));
+
+  // Tipping: the arm at full reach must not pull the base over its edge
+  // (only screwed to a table if it does).
+  const oneServo = MASS_G[servoItem?.model ?? ''] ?? (big ? 55 : 9);
+  const servoMass = oneServo * n;
+  const masses = [{ g: volumeCm3(baseMesh) * 1.24 * 0.6 + volumeCm3(tray) * 1.24 * 0.6, x: R / 2, y: 0 }, ...placed.map((p) => ({ g: MASS_G[p.item.model] ?? MASS_G[p.item.role === 'battery' ? 'OWNED_BATTERY' : 'OWNED'] ?? 10, x: p.x, y: p.y }))];
+  const reach = (n - 2) * (sv.l + linkLen) + 40;
+  const baseMass = masses.reduce((s, p) => s + p.g, 0) + oneServo;
+  // Worst case: arm stretched sideways, tipping about the base rim at distance R.
+  const armMoment = (servoMass - oneServo) * Math.max(0, reach / 2 - R) + 30 * Math.max(0, reach - R); // + a 30 g object in the gripper
+  const holdMoment = baseMass * R;
+  const tips = armMoment > holdMoment;
+  const analysis = analyse([...masses, { g: servoMass, x: 0, y: 0 }], 0, null, 0, null, false, [Math.round(tx1 + R), 2 * R]);
+  const checks = commonChecks(printed, holes.length + trayWanted.length, baseHoles.length + trayHoles.length, 0);
+  checks.push({ id: 'mass', status: 'info', label_en: 'Estimated mass', label_ar: 'الوزن التقديري', value_en: `about ${analysis.mass_g} g with ${n} servos`, value_ar: `تقريباً ${analysis.mass_g} غرام مع ${n} سيرفو` });
+  checks.push({ id: 'tipping', status: tips ? 'warn' : 'ok', label_en: 'Stays upright at full reach', label_ar: 'ما بينقلب لما الذراع ممدود', value_en: tips ? `reach about ${reach} mm outweighs the base: screw it to the table (four M3 holes) or add weight` : `reach about ${reach} mm, the base holds it`, value_ar: tips ? `المدى حوالي ${reach} ملم أثقل من القاعدة: ثبّتها بالطاولة (أربع ثقوب M3) أو زيد وزن` : `المدى حوالي ${reach} ملم، والقاعدة ماسكته` });
+  return finish('arm', { length_mm: tx1 + R, width_mm: 2 * R, thickness_mm: T }, sv.h - 8, printed, assembly,
+    [`Ø${2 * R} mm base with a pocket for the ${servoItem?.name ?? 'base servo'}, four ribs and four M3 table-mount holes; the electronics tray screws on top of its edge.`, 'Links and gripper are shown for scale; print the base first and size the links to the reach you need.'],
+    [`قاعدة قطرها ${2 * R} ملم فيها مكان لـ ${servoItem?.name ?? 'سيرفو القاعدة'} وأربع أضلاع تقوية وأربع ثقوب M3 لتثبيتها على الطاولة، وصينية الإلكترونيات بتنربط فوق طرفها.`, 'الأذرع والماسكة معروضة للتوضيح؛ اطبع القاعدة أول، وبعدين حدد طول الأذرع حسب المدى اللي بدك إياه.'], armFlat, checks, analysis);
 }
 
+const STACK = new Set(['F4-FC', 'ESC-4IN1-20A', 'ESC-4IN1-45A', 'ESC-4IN1-60A']);
+
 function deckDesign(type: RobotType, items: QuoteItem[]): MechanicalDesign {
-  const deck = deckItems(items);
-  const W = Math.max(90, ...deck.map((d) => Math.min(d.l, d.w) + 20));
-  const { placed, endX } = packDeck(deck, W, 8);
-  const L = Math.max(endX + 8, 90);
-  const holes: P2[][] = placed.flatMap((p) => {
-    const hw = boardHolesWorld(p);
-    return hw.length ? hw.map(([x, y]) => circle(x, y, HOLE_R, 12)) : zipSlots(p);
-  });
-  // Frame-mount pattern: 30.5 mm stack holes for drones, corner holes otherwise.
-  const mount = type === 'drone' ? centred(30.5, 30.5).map(([x, y]) => [x + L / 2, y] as P2) : [[6, -W / 2 + 6], [L - 6, -W / 2 + 6], [L - 6, W / 2 - 6], [6, W / 2 - 6]] as P2[];
-  mount.forEach(([x, y]) => holes.push(circle(x, y, HOLE_R, 12)));
+  // Flight stack (FC on top of the 4-in-1 ESC) shares one hole pattern at the front.
+  const stack = type === 'drone' ? items.filter((i) => STACK.has(i.model)).sort((a, b) => (a.model === 'F4-FC' ? 1 : b.model === 'F4-FC' ? -1 : 0)) : [];
+  const deck = deckItems(items.filter((i) => !stack.includes(i)));
+  const stackBoard = stack.length ? BOARDS[stack[stack.length - 1].model] : null;
+  const stackSize = stack.length ? Math.max(...stack.map((i) => BOARDS[i.model].l)) : 0;
+  const W = Math.max(90, ...deck.map((d) => Math.min(d.l, d.w) + 20), stackSize + 30);
+  const start = stack.length ? 8 + stackSize + 8 : 8;
+  const { placed, endX } = packDeck(deck, W, start);
+  const L = Math.max(endX + 8, 90, start + 8);
+  const stackC: P2 = [8 + stackSize / 2, 0];
+  const stackHoles: Standoff[] = stackBoard ? stackBoard.holes.map(([x, y]) => ({ at: [x + stackC[0], y] as P2, screw: stackBoard.screw ?? 'M3' })) : [];
+  // Frame mount: four corners (the deck sits on the frame's top plate).
+  const corners = [[6, -W / 2 + 6], [L - 6, -W / 2 + 6], [L - 6, W / 2 - 6], [6, W / 2 - 6]] as P2[];
+  const structural = [...corners.map(([x, y]) => circle(x, y, HOLE_R, 14)), ...stackHoles.map((s) => circle(s.at[0], s.at[1], SCREWS[s.screw].r, 14))];
   const deckOutline = roundedRect(0, -W / 2, L, W / 2, 6);
-  const deckHoles = cleanHoles(deckOutline, holes);
+  settleParts(placed, deckOutline, structural, start - 4, L - 2, W / 2 - 3);
+  const mounts = boardMounts(placed);
+  const wanted = [...structural, ...mounts.holes];
+  const deckHoles = cleanHoles(deckOutline, wanted);
+  const standoffs = keptStandoffs([...stackHoles, ...mounts.standoffs], deckHoles);
   const plate = extrude(deckOutline, deckHoles, 0, T);
-  const standoffs = placed.flatMap((p) => boardHolesWorld(p).map(([x, y]) => tube(x, y, T, T + 6, 3.2, HOLE_R, 16)));
-  const deckFlat: FlatPart[] = [{ id: 'electronics_deck', name: 'Electronics deck', name_ar: 'صفيحة الإلكترونيات', quantity: 1, thickness_mm: T, outline: deckOutline, shape: { kind: 'rounded_rect', x0: 0, y0: -W / 2, x1: L, y1: W / 2, r: 6 }, holes: deckHoles, standoffs: placed.flatMap((p) => boardHolesWorld(p)) }];
-  const printedMesh = merge(plate, ...standoffs);
+  const deckFlat: FlatPart[] = [{ id: 'electronics_deck', name: 'Electronics deck', name_ar: 'صفيحة الإلكترونيات', quantity: 1, thickness_mm: T, outline: deckOutline, shape: { kind: 'rounded_rect', x0: 0, y0: -W / 2, x1: L, y1: W / 2, r: 6 }, holes: deckHoles, standoffs: standoffs.map((s) => s.at), standoff_screws: standoffs.map((s) => s.screw) }];
+  const printedMesh = merge(plate, ...standoffs.map((s) => standoffMesh(s, T)));
   const printed: PrintedPart[] = [{ name: 'Electronics deck', name_ar: 'صفيحة الإلكترونيات', mesh: printedMesh, volume_cm3: volumeCm3(printedMesh) }];
   const assembly: AssemblyPart[] = [{ name: 'Electronics deck', role: 'printed', color: '#FFCF94', printed: true, mesh: printedMesh }];
   for (const p of placed) assembly.push(...moduleParts(p.item.name, p.item.role, p.item.model, p.x - p.l / 2, p.y - p.w / 2, T + 6, p.l, p.w, Math.min(p.h, 30), p.color));
+  stack.forEach((i, k) => {
+    const b = BOARDS[i.model];
+    assembly.push(...moduleParts(i.name, i.role, i.model, stackC[0] - b.l / 2, -b.w / 2, T + 6 + k * 9, b.l, b.w, b.h, b.color));
+  });
   if (type === 'drone') {
     const arm = 110;
     for (const a of [45, 135, 225, 315]) {
@@ -707,9 +1291,15 @@ function deckDesign(type: RobotType, items: QuoteItem[]): MechanicalDesign {
       assembly.push({ name: 'Prop', role: 'props', color: '#ced4da', printed: false, mesh: cylinder(cx, cy, 14, 16, 62, 32) });
     }
   }
+  const masses = [{ g: volumeCm3(printedMesh) * 1.24 * 0.6, x: L / 2, y: 0 }, ...placed.map((p) => ({ g: MASS_G[p.item.model] ?? 10, x: p.x, y: p.y })), ...stack.map((i) => ({ g: MASS_G[i.model] ?? 8, x: stackC[0], y: 0 }))];
+  const analysis = analyse(masses, 0, null, 0, null, false, [Math.round(L), Math.round(W)]);
+  const checks = commonChecks(printed, wanted.length, deckHoles.length, structural.length - cleanHoles(deckOutline, structural).length);
+  checks.push({ id: 'mass', status: 'info', label_en: 'Deck and electronics mass', label_ar: 'وزن الصفيحة والإلكترونيات', value_en: `about ${analysis.mass_g} g, balance point ${analysis.cog_mm[0]} mm from the rear edge (deck centre ${Math.round(L / 2)} mm)`, value_ar: `تقريباً ${analysis.mass_g} غرام، ونقطة الاتزان على ${analysis.cog_mm[0]} ملم من الطرف الخلفي (منتصف الصفيحة ${Math.round(L / 2)} ملم)` });
+  const stackNote = stack.length ? ` The ${stack.map((i) => i.name).join(' and ')} stack on one ${stackBoard?.holes.length ? (Math.abs(stackBoard.holes[0][0]) * 2).toFixed(1) : ''} mm pattern with nylon standoffs.` : '';
+  const stackNoteAr = stack.length ? ` ${stack.map((i) => i.name).join(' و')} فوق بعض على نفس نمط الثقوب بأعمدة نايلون.` : '';
   return finish('deck', { length_mm: L, width_mm: W, thickness_mm: T }, 0, printed, assembly,
-    [`${L.toFixed(0)} × ${W.toFixed(0)} mm electronics deck with standoffs for every board; it bolts to the ${type.replace(/_/g, ' ')} frame kit${type === 'drone' ? ' on the 30.5 mm stack pattern' : ' at the four corners'}.`],
-    [`صفيحة إلكترونيات ${L.toFixed(0)} × ${W.toFixed(0)} ملم فيها أعمدة تثبيت لكل لوحة، وبتنربط على الفريم الجاهز${type === 'drone' ? ' على نمط ثقوب 30.5 ملم' : ' من الزوايا الأربع'}.`], deckFlat);
+    [`${L.toFixed(0)} × ${W.toFixed(0)} mm electronics deck with standoffs sized to each board's screws; it bolts to the ${type.replace(/_/g, ' ')} frame at the four corners.${stackNote}`],
+    [`صفيحة إلكترونيات ${L.toFixed(0)} × ${W.toFixed(0)} ملم فيها أعمدة بمقاس براغي كل لوحة، وبتنربط على الفريم من الزوايا الأربع.${stackNoteAr}`], deckFlat, checks, analysis);
 }
 
 function finish(
@@ -721,6 +1311,8 @@ function finish(
   notes_en: string[],
   notes_ar: string[],
   flat: FlatPart[] = [],
+  checks: DesignCheck[] = [],
+  analysis: DesignAnalysis | null = null,
 ): MechanicalDesign {
   const infill = 30;
   const solidVolume = printed.reduce((s, p) => s + p.volume_cm3, 0);
@@ -731,6 +1323,8 @@ function finish(
   return {
     family,
     flat,
+    checks,
+    analysis,
     plate: { length_mm: Math.round(plate.length_mm), width_mm: Math.round(plate.width_mm), thickness_mm: plate.thickness_mm },
     ground_clearance_mm: Math.round(clearance),
     printed,
@@ -757,15 +1351,20 @@ export function designMechanical(type: RobotType, items: QuoteItem[]): Mechanica
   return wheeled(type, items, motors.quantity >= 4);
 }
 
+/** A printed part turned the way it should sit on the bed (flange or base down). */
+export function printOrientation(p: PrintedPart): Mesh {
+  return p.flip ? mapMesh(p.mesh, ([x, y, z]) => [x, y, -z], true) : p.mesh;
+}
+
 export function chassisStl(name: string, design: MechanicalDesign): string {
-  // All printed parts in one file, laid out side by side on the bed.
+  // All printed parts in one file, each turned flat side down, side by side.
   let offset = 0;
   const parts: Mesh[] = [];
   for (const p of design.printed) {
-    const min = p.mesh.tris.reduce((acc, t) => t.reduce((a, v) => [Math.min(a[0], v[0]), Math.min(a[1], v[1]), Math.min(a[2], v[2])], acc), [Infinity, Infinity, Infinity] as [number, number, number]);
-    const maxY = p.mesh.tris.reduce((acc, t) => t.reduce((a, v) => Math.max(a, v[1]), acc), -Infinity);
-    parts.push(translate(p.mesh, -min[0], -min[1] + offset, -min[2]));
-    offset += maxY - min[1] + 10;
+    const m = printOrientation(p);
+    const b = bounds(m);
+    parts.push(translate(m, -b.min[0], -b.min[1] + offset, -b.min[2]));
+    offset += b.max[1] - b.min[1] + 10;
   }
   return toStl(name, merge(...parts));
 }

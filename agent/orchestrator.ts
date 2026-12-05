@@ -79,6 +79,9 @@ export interface AgentRun {
     notes_ar: string[];
     /** Laser-cut kit: the same flat pieces, laid out on one sheet. */
     laser: { sheet_w: number; sheet_h: number; fits_bed: boolean; pieces: number; parts: Array<{ name: string; name_ar: string; quantity: number }> } | null;
+    /** Engineering checks on the design: printable mesh, bed fit, holes, balance, climbing, sensor heights. */
+    checks: MechanicalDesign['checks'];
+    analysis: MechanicalDesign['analysis'];
   } | null;
   trace: TraceStep[];
   summary_ar: string;
@@ -643,6 +646,8 @@ function designOutputs(run: AgentRun) {
       print: design.print,
       notes_en: design.notes_en,
       notes_ar: design.notes_ar,
+      checks: design.checks,
+      analysis: design.analysis,
       laser: (() => {
         if (!design.flat.length) return null;
         const sheet = layoutSheet(design.flat);
@@ -662,7 +667,7 @@ function designOutputs(run: AgentRun) {
       : 'ما في كنترولر بالتصميم، فما طلع مخطط توصيل.',
     based_on: 'Selected parts, pin pools per controller, logic levels',
     tool: 'Design engine',
-    output: `${run.code ? `${run.code.filename} (${run.code.content.split('\n').length} lines), ` : ''}${run.wiring?.connections.length ?? 0} connections${run.mechanical ? `, chassis ${run.mechanical.plate.length_mm}×${run.mechanical.plate.width_mm} mm (${run.mechanical.print.weight_g} g PLA)` : ''}${run.mechanical?.laser ? `, laser-cut kit ${run.mechanical.laser.pieces} pieces on ${run.mechanical.laser.sheet_w}×${run.mechanical.laser.sheet_h} mm` : ''}`,
+    output: `${run.code ? `${run.code.filename} (${run.code.content.split('\n').length} lines), ` : ''}${run.wiring?.connections.length ?? 0} connections${run.mechanical ? `, chassis ${run.mechanical.plate.length_mm}×${run.mechanical.plate.width_mm} mm (${run.mechanical.print.weight_g} g PLA)` : ''}${run.mechanical?.laser ? `, laser-cut kit ${run.mechanical.laser.pieces} pieces on ${run.mechanical.laser.sheet_w}×${run.mechanical.laser.sheet_h} mm` : ''}${run.mechanical ? `, design checks ${run.mechanical.checks.filter((c) => c.status === 'ok').length}/${run.mechanical.checks.filter((c) => c.status !== 'info').length} pass` : ''}`,
   }, started);
 
   // Build guide, adapted to whoever will assemble the robot.

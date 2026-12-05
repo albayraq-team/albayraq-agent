@@ -942,6 +942,31 @@ export function AgentStudio() {
                   </ul>
                 </div>
               </div>
+              {run.mechanical.checks?.length ? (
+                <div className="rounded-xl border border-white/10 bg-surface p-4 text-sm">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-semibold"><Gauge className="size-4 text-signal" />{ar ? 'الفحص الهندسي للتصميم' : 'Engineering check'}</div>
+                    <span className="text-xs text-faint">
+                      {(() => {
+                        const graded = run.mechanical.checks.filter((c) => c.status !== 'info');
+                        const ok = graded.filter((c) => c.status === 'ok').length;
+                        return ar ? `${ok} من ${graded.length} فحص ناجح` : `${ok} of ${graded.length} checks pass`;
+                      })()}
+                    </span>
+                  </div>
+                  <ul className="grid gap-2 sm:grid-cols-2">
+                    {run.mechanical.checks.map((c) => (
+                      <li key={c.id} className="flex items-start gap-2 rounded-lg border border-white/5 bg-white/[0.02] p-2.5">
+                        {c.status === 'ok' ? <CircleCheck className="mt-0.5 size-4 shrink-0 text-emerald-400" /> : c.status === 'warn' ? <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-300" /> : <Gauge className="mt-0.5 size-4 shrink-0 text-sky-300" />}
+                        <div className="min-w-0">
+                          <div className="font-medium text-ink">{ar ? c.label_ar : c.label_en}</div>
+                          <div className="text-xs leading-relaxed text-muted">{ar ? c.value_ar : c.value_en}</div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
             </div>
           ) : null}
 

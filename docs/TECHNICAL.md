@@ -75,13 +75,14 @@ orders, pays or contacts anyone.
 - Automatic fixes, e.g. swapping a 4×AA pack for 2×18650 when the 5 V regulator would drop out; one fix per round, power first, stopped oscillation.
 - Live Mouser prices and stock, and the live USD→JOD rate.
 - Pin-level wiring drawn two ways (schematic + picture of the real modules), code from the same pin map, the chassis three ways (STL to print, DXF to laser-cut, OpenSCAD to edit), build guide adapted to experience, soldering iron and age.
-- Package verification after export: file count, CRC, totals, STL, DXF cuts read back, OpenSCAD parts and parameters, pins vs wiring, wires drawn, guide steps.
+- Engineering check on every chassis: watertight mesh, printer-bed fit (long decks split with a splice plate), hole clearances, mass and balance point, weight on the driven wheels, steepest ramp, top speed, line/ultrasonic sensor heights, sumo class size. Motors are mounted the way they really fit (TT on L-brackets, round gearmotors across the robot in ring clamps).
+- Package verification after export: file count, CRC, totals, STL read back like a slicer (closed, outward normals), DXF cuts read back, OpenSCAD parts and parameters, pins vs wiring, wires drawn, guide steps.
 
 **Didn't work / limits**
 - Live prices from Jordanian stores: both sites block automated access, so local prices are labelled estimates with search links. A shop's own price-list import is the next step.
 - Temu, Alibaba, Amazon: no public price API, so links + estimates only.
 - Our first model, `gemini-2.5-flash`, was closed to new users mid-build; fixed with the model fallback list.
-- Specs come from our curated catalog (115 modules), not parsed from datasheets; the chassis uses typical module sizes.
+- Specs come from our curated catalog (115 modules), not parsed from datasheets; board sizes and hole patterns follow the makers' drawings where published, typical module sizes otherwise; masses and motor torques are typical values.
 - No database: runs live in memory and a restart clears them. Phase 1 planned Next.js + FastAPI; we built one TypeScript service to ship faster.
 
 ## 6. Monthly cost

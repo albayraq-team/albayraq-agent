@@ -10,6 +10,8 @@ import type { P2 } from './geometry.ts';
 import type { FlatPart, MechanicalDesign } from './mechanical.ts';
 
 const M3_R = 1.6;
+const M25_R = 1.4;
+const M2_R = 1.1;
 const SHEET_W = 600; // common desktop CO2 laser bed (mm)
 const SHEET_H = 400;
 const GAP = 8;
@@ -292,6 +294,12 @@ function scadHoles(part: FlatPart): { code: string[]; m3: number; other: number 
     if (c && Math.abs(c.r - M3_R) < 0.01) {
       code.push(`    translate([${f(c.cx)}, ${f(c.cy)}, -1]) cylinder(d = m3_hole, h = thickness + 2);`);
       m3 += 1;
+    } else if (c && Math.abs(c.r - M25_R) < 0.01) {
+      code.push(`    translate([${f(c.cx)}, ${f(c.cy)}, -1]) cylinder(d = m25_hole, h = thickness + 2);`);
+      other += 1;
+    } else if (c && Math.abs(c.r - M2_R) < 0.01) {
+      code.push(`    translate([${f(c.cx)}, ${f(c.cy)}, -1]) cylinder(d = m2_hole, h = thickness + 2);`);
+      other += 1;
     } else if (c) {
       code.push(`    translate([${f(c.cx)}, ${f(c.cy)}, -1]) cylinder(r = ${f(c.r)}, h = thickness + 2);`);
       other += 1;
@@ -318,6 +326,8 @@ export function chassisScad(robotName: string, design: MechanicalDesign): string
     '',
     '/* [Holes] */',
     'm3_hole = 3.2;      // M3 clearance; try 3.4 if your printer makes holes small',
+    'm25_hole = 2.8;     // M2.5 (Raspberry Pi, PCA9685, BNO085)',
+    'm2_hole = 2.2;      // M2 (Nano, Pico, Pi camera, QTR sensors)',
     '',
     '/* [Standoffs and battery bay] */',
     'standoff_height = 6;',
@@ -342,11 +352,21 @@ export function chassisScad(robotName: string, design: MechanicalDesign): string
     lines.push(...holes.code);
     lines.push('  }');
     if (part.standoffs?.length) {
-      lines.push(`  for (p = ${pts(part.standoffs)})`);
-      lines.push('    translate([p[0], p[1], thickness]) difference() {');
-      lines.push('      cylinder(d = standoff_diameter, h = standoff_height);');
-      lines.push('      translate([0, 0, -1]) cylinder(d = m3_hole, h = standoff_height + 2);');
-      lines.push('    }');
+      // One loop per screw size; the boss is the hole plus a 1.6 mm wall.
+      const groups = new Map<string, typeof part.standoffs>();
+      part.standoffs.forEach((p, i) => {
+        const screw = part.standoff_screws?.[i] ?? 'M3';
+        groups.set(screw, [...(groups.get(screw) ?? []), p]);
+      });
+      for (const [screw, list] of groups) {
+        const hole = screw === 'M2' ? 'm2_hole' : screw === 'M2.5' ? 'm25_hole' : 'm3_hole';
+        const boss = screw === 'M3' ? 'standoff_diameter' : `${hole} + 3.2`;
+        lines.push(`  for (p = ${pts(list)}) // ${screw}`);
+        lines.push('    translate([p[0], p[1], thickness]) difference() {');
+        lines.push(`      cylinder(d = ${boss}, h = standoff_height);`);
+        lines.push(`      translate([0, 0, -1]) cylinder(d = ${hole}, h = standoff_height + 2);`);
+        lines.push('    }');
+      }
     }
     if (part.rails?.length) {
       lines.push(`  for (r = [${part.rails.map(([a, b, c, d]) => `[${f(a)}, ${f(b)}, ${f(c)}, ${f(d)}]`).join(', ')}])`);

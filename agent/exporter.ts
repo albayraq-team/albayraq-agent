@@ -9,6 +9,7 @@ import { chassisDxf, chassisScad, expectedCuts, layoutSheet, readDxf, readScad }
 import zlib from 'node:zlib';
 import { customerQuote, getDesign, recordVerification, type AgentRun } from './orchestrator.ts';
 import { chassisStl } from './mechanical.ts';
+import { checkMesh, parseStl } from './geometry.ts';
 import { renderWiringSvg } from './wiringview.ts';
 import { renderAssemblySvg } from './render.ts';
 import { librariesMarkdown } from './libraries.ts';
@@ -164,7 +165,7 @@ ${(() => {
 <h2>فحوصات التوافق</h2><ul class="checks">${checks}</ul>
 ${run.wiring ? `<h2>التوصيل والكود</h2><p>الكنترولر: <b>${escapeHtml(run.wiring.controller_label)}</b> (منطق ${run.wiring.logic_v} فولت) · ${run.wiring.connections.length} توصيلة · ملف الكود: <b dir="ltr">${escapeHtml(run.code?.filename ?? '—')}</b></p><ul class="muted">${run.wiring.notes.map((n) => `<li dir="ltr">${escapeHtml(n)}</li>`).join('')}</ul>` : ''}
 ${(() => { const svg = robotRenderSvg(run, { width: 1000, height: 620 }); return svg ? `<h2>شكل الروبوت المتوقع</h2><img alt="robot" style="width:100%;border-radius:8px" src="data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}">` : ''; })()}
-${run.mechanical ? `<h2>الهيكل المطبوع</h2><p>صفيحة ${run.mechanical.plate.length_mm} × ${run.mechanical.plate.width_mm} ملم · ${run.mechanical.print.weight_g} غرام ${run.mechanical.print.material} · حوالي ${run.mechanical.print.hours} ساعة طباعة · تكلفة الطباعة التقديرية ${run.mechanical.print.cost_jod.toFixed(2)} د.أ</p><ul class="muted">${run.mechanical.notes_ar.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}</ul>` : ''}
+${run.mechanical ? `<h2>الهيكل المطبوع</h2><p>صفيحة ${run.mechanical.plate.length_mm} × ${run.mechanical.plate.width_mm} ملم · ${run.mechanical.print.weight_g} غرام ${run.mechanical.print.material} · حوالي ${run.mechanical.print.hours} ساعة طباعة · تكلفة الطباعة التقديرية ${run.mechanical.print.cost_jod.toFixed(2)} د.أ</p><ul class="muted">${run.mechanical.notes_ar.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}</ul>${run.mechanical.checks?.length ? `<h3>فحوصات التصميم</h3><ul>${run.mechanical.checks.map((c) => `<li>${c.status === 'ok' ? '✓' : c.status === 'warn' ? '⚠' : '•'} <b>${escapeHtml(c.label_ar)}</b>: ${escapeHtml(c.value_ar)}</li>`).join('')}</ul>` : ''}` : ''}
 ${run.build_guide ? `<h2>دليل التجميع</h2><p>الصعوبة: <b>${run.build_guide.difficulty_ar}</b> · الوقت المتوقع: <b>${run.build_guide.hours} ساعة</b></p><p class="muted">الأدوات: ${run.build_guide.tools.map((t) => escapeHtml(t.ar)).join('، ')}</p><ol style="font-size:13px;line-height:1.8">${run.build_guide.steps.map((st) => `<li><b>${escapeHtml(st.title_ar)}</b> — ${escapeHtml(st.detail_ar)}</li>`).join('')}</ol><h2>الأمان</h2><ul style="font-size:13px">${run.build_guide.safety.map((x) => `<li>${escapeHtml(x.ar)}</li>`).join('')}</ul>` : ''}
 <h2>الموافقة</h2>
 <div class="stamp">✓ تمت الموافقة ${run.mode === 'maker' ? 'على القائمة' : 'من صاحب المحل'} · ${escapeHtml(run.approval?.at?.replace('T', ' ').slice(0, 16) ?? '')} UTC</div>
@@ -276,7 +277,7 @@ export function buildExport(run: AgentRun, kind: ExportKind): ExportFile | null 
       const parts = (['quote-csv', 'wiring-svg', 'wiring-csv', 'code', 'chassis-stl', 'robot-render', 'report-html', 'wiring-picture', 'chassis-dxf', 'chassis-scad'] as ExportKind[])
         .map((k) => buildExport(run, k))
         .filter(Boolean) as ExportFile[];
-      const readme = `Albayraq quote package — ${run.robot_name}\nQuote ${run.id}\nApproved by ${run.mode === 'maker' ? 'the builder' : 'the shop owner'}: ${run.approval?.at}\n\nFiles:\n${parts.map((p) => `- ${p.filename}`).join('\n')}\n\nPrices are estimates until confirmed with each store. No order or payment was made.\n${run.code?.toolchain ? '\nBoard package and libraries: see LIBRARIES.md (Arduino IDE) or open the folder in PlatformIO (platformio.ini).\n' : ''}${run.code ? `\nUpload steps:\n${run.code.upload_steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n` : ''}${parts.some((p) => p.filename.endsWith('.dxf')) ? '\nChassis, three ways:\n- *-chassis.stl: print as is (PLA, 30% infill).\n- *-laser-cut.dxf: cut from 3 mm acrylic or plywood. Units are mm. Cut layer CUT_INNER (holes) first, then CUT_OUTER (outlines). Numbers and the parts list are on layer LABELS (engrave or hide). Use M3 brass standoffs and screws instead of the printed standoffs.\n- *-chassis.scad: open in OpenSCAD (free), change thickness, hole size, standoffs or deck length at the top, press F6, then export a new STL.\n' : ''}`;
+      const readme = `Albayraq quote package — ${run.robot_name}\nQuote ${run.id}\nApproved by ${run.mode === 'maker' ? 'the builder' : 'the shop owner'}: ${run.approval?.at}\n\nFiles:\n${parts.map((p) => `- ${p.filename}`).join('\n')}\n\nPrices are estimates until confirmed with each store. No order or payment was made.\n${run.code?.toolchain ? '\nBoard package and libraries: see LIBRARIES.md (Arduino IDE) or open the folder in PlatformIO (platformio.ini).\n' : ''}${run.code ? `\nUpload steps:\n${run.code.upload_steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}\n` : ''}${parts.some((p) => p.filename.endsWith('.dxf')) ? '\nChassis, three ways:\n- *-chassis.stl: print as is (PLA, 30% infill).\n- *-laser-cut.dxf: cut from 3 mm acrylic or plywood. Units are mm. Cut layer CUT_INNER (holes) first, then CUT_OUTER (outlines). Numbers and the parts list are on layer LABELS (engrave or hide). Use M3 brass standoffs and screws instead of the printed standoffs.\n- *-chassis.scad: open in OpenSCAD (free), change thickness, hole size, standoffs or deck length at the top, press F6, then export a new STL.\n' : ''}${run.mechanical?.checks?.length ? `\nDesign checks:\n${run.mechanical.checks.map((c) => `${c.status === 'ok' ? '[ok]  ' : c.status === 'warn' ? '[!]   ' : '[info]'} ${c.label_en}: ${c.value_en}`).join('\n')}\n` : ''}`;
       const files = parts.map((p) => {
         // Arduino IDE wants each sketch inside a folder with the same name.
         if (p.filename.endsWith('.ino')) return { name: `${p.filename.replace(/\.ino$/, '')}/${p.filename}`, data: p.body };
@@ -361,7 +362,9 @@ export function verifyPackage(run: AgentRun): VerifyResult {
     const xs = [...text.matchAll(/vertex (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)/g)].map((m) => Number(m[1]));
     const span = xs.length ? Math.max(...xs) - Math.min(...xs) : 0;
     const plate = run.mechanical?.plate.length_mm ?? 0;
-    add(stl.name, facets > 0 && vertices === facets * 3 && span + 1 >= Math.min(plate, 150), `${facets} triangles, X span ${span.toFixed(0)} mm`);
+    // Re-read the file the way a slicer does: every edge must meet its opposite edge, normals outwards.
+    const mc = checkMesh(parseStl(text));
+    add(stl.name, facets > 0 && vertices === facets * 3 && span + 1 >= Math.min(plate / 2, 100) && mc.watertight && mc.degenerate === 0, `${facets} triangles, ${mc.watertight ? 'closed' : `${mc.open_edges} open edges`}, ${mc.volume_cm3.toFixed(1)} cm³`);
   }
   const design = getDesign(run.id);
   const dxf = byExt(/\.dxf$/);

@@ -90,6 +90,18 @@ const area2 = (poly: P2[]) => poly.reduce((s, [x, y], i) => {
 const ccw = (poly: P2[]) => (area2(poly) > 0 ? poly : poly.slice().reverse());
 const cw = (poly: P2[]) => (area2(poly) < 0 ? poly : poly.slice().reverse());
 
+/** Snap to a 1e-6 mm grid so the same point computed twice is bit-identical. */
+const snap = (n: number) => Math.round(n * 1e6) / 1e6;
+const snapRing = (ring: P2[]): P2[] => ring.map(([x, y]) => [snap(x), snap(y)] as P2);
+
+/** y of a ring edge at x, always interpolated from its left end so both faces and walls agree. */
+function edgeYAt(a: P2, b: P2, x: number): number {
+  const [l, r] = a[0] <= b[0] ? [a, b] : [b, a];
+  if (x === l[0]) return l[1];
+  if (x === r[0]) return r[1];
+  return snap(l[1] + ((r[1] - l[1]) * (x - l[0])) / (r[0] - l[0]));
+}
+
 /**
  * Triangulate the region inside `outline` and outside `holes` (even-odd) by
  * slab decomposition: cut at every vertex x, and inside each vertical slab
@@ -97,12 +109,12 @@ const cw = (poly: P2[]) => (area2(poly) < 0 ? poly : poly.slice().reverse());
  * non-intersecting rings, with no special cases for holes.
  */
 export function triangulateRegion(outline: P2[], holes: P2[][]): Array<[P2, P2, P2]> {
-  const rings = [outline, ...holes];
+  const rings = [outline, ...holes].map(snapRing);
   const edges: Array<[P2, P2]> = [];
   for (const ring of rings) ring.forEach((p, i) => edges.push([p, ring[(i + 1) % ring.length]]));
-  const xs = [...new Set(rings.flatMap((r) => r.map((p) => Math.round(p[0] * 1e6) / 1e6)))].sort((a, b) => a - b);
+  const xs = [...new Set(rings.flatMap((r) => r.map((p) => p[0])))].sort((a, b) => a - b);
   const out: Array<[P2, P2, P2]> = [];
-  const yAt = ([a, b]: [P2, P2], x: number) => a[1] + ((b[1] - a[1]) * (x - a[0])) / (b[0] - a[0]);
+  const yAt = ([a, b]: [P2, P2], x: number) => edgeYAt(a, b, x);
   for (let i = 0; i + 1 < xs.length; i += 1) {
     const xa = xs[i];
     const xb = xs[i + 1];
@@ -126,24 +138,129 @@ export function triangulateRegion(outline: P2[], holes: P2[][]): Array<[P2, P2, 
   return out;
 }
 
-/** Extrude a 2-D outline (with holes) between z0 and z1. */
+/**
+ * Extrude a 2-D outline (with holes) between z0 and z1 as a closed,
+ * consistently oriented solid. The slab triangulation puts vertices part-way
+ * along vertical cuts and ring edges; every triangle and wall is split at those
+ * points so each edge is shared by exactly two faces (no T-junctions), which
+ * is what slicers mean by "watertight".
+ */
 export function extrude(outline: P2[], holes: P2[][], z0: number, z1: number): Mesh {
+  const rings = [outline, ...holes].map(snapRing);
+  const face = triangulateRegion(rings[0], rings.slice(1));
+  const xs = [...new Set(rings.flatMap((r) => r.map((p) => p[0])))].sort((a, b) => a - b);
+  // Every face vertex, grouped by x, sorted by y.
+  const atX = new Map<number, number[]>();
+  for (const t of face) for (const [x, y] of t) {
+    const list = atX.get(x) ?? [];
+    list.push(y);
+    atX.set(x, list);
+  }
+  for (const [x, list] of atX) atX.set(x, [...new Set(list)].sort((a, b) => a - b));
+  /** Points strictly between a and b that other faces put on segment a–b, in order from a. */
+  const between = (a: P2, b: P2): P2[] => {
+    if (a[0] === b[0]) {
+      const lo = Math.min(a[1], b[1]);
+      const hi = Math.max(a[1], b[1]);
+      const ys = (atX.get(a[0]) ?? []).filter((y) => y > lo && y < hi);
+      if (b[1] < a[1]) ys.reverse();
+      return ys.map((y) => [a[0], y] as P2);
+    }
+    const lo = Math.min(a[0], b[0]);
+    const hi = Math.max(a[0], b[0]);
+    const inner = xs.filter((x) => x > lo && x < hi);
+    if (b[0] < a[0]) inner.reverse();
+    return inner.map((x) => [x, edgeYAt(a, b, x)] as P2);
+  };
+
   const tris: Tri[] = [];
-  const face = triangulateRegion(outline, holes);
-  for (const [a, b, c] of face) {
-    tris.push([[a[0], a[1], z1], [b[0], b[1], z1], [c[0], c[1], z1]]);
-    tris.push([[a[0], a[1], z0], [c[0], c[1], z0], [b[0], b[1], z0]]);
+  const cap = (p: P2[], z: number, up: boolean) => {
+    const [a, b, c] = p;
+    tris.push(up ? [[a[0], a[1], z], [b[0], b[1], z], [c[0], c[1], z]] : [[a[0], a[1], z], [c[0], c[1], z], [b[0], b[1], z]]);
+  };
+  for (const t of face) {
+    // At most one side of a slab triangle is vertical; split it where the next slab has corners.
+    let done = false;
+    for (let i = 0; i < 3 && !done; i += 1) {
+      const a = t[i];
+      const b = t[(i + 1) % 3];
+      const c = t[(i + 2) % 3];
+      if (a[0] !== b[0]) continue;
+      const mids = between(a, b);
+      if (!mids.length) continue;
+      const chain = [a, ...mids, b];
+      for (let k = 0; k + 1 < chain.length; k += 1) {
+        cap([chain[k], chain[k + 1], c], z1, true);
+        cap([chain[k], chain[k + 1], c], z0, false);
+      }
+      done = true;
+    }
+    if (!done) {
+      cap(t, z1, true);
+      cap(t, z0, false);
+    }
   }
   const walls = (ring: P2[]) => {
     ring.forEach((p, i) => {
       const n = ring[(i + 1) % ring.length];
-      tris.push([[p[0], p[1], z0], [n[0], n[1], z0], [n[0], n[1], z1]]);
-      tris.push([[p[0], p[1], z0], [n[0], n[1], z1], [p[0], p[1], z1]]);
+      const chain = [p, ...between(p, n), n];
+      for (let k = 0; k + 1 < chain.length; k += 1) {
+        const [u, v] = [chain[k], chain[k + 1]];
+        tris.push([[u[0], u[1], z0], [v[0], v[1], z0], [v[0], v[1], z1]]);
+        tris.push([[u[0], u[1], z0], [v[0], v[1], z1], [u[0], u[1], z1]]);
+      }
     });
   };
-  walls(ccw(outline));
-  holes.forEach((h) => walls(cw(h)));
+  walls(ccw(rings[0]));
+  rings.slice(1).forEach((h) => walls(cw(h)));
   return { tris };
+}
+
+export interface MeshCheck {
+  triangles: number;
+  /** Directed edges with no matching opposite edge: 0 means closed and consistently oriented. */
+  open_edges: number;
+  degenerate: number;
+  /** Signed volume in cm³; positive means normals point outwards. */
+  volume_cm3: number;
+  watertight: boolean;
+}
+
+/** Slicer-style check on a triangle soup (vertices welded at 0.001 mm, as written to STL). */
+export function checkMesh(tris: ReadonlyArray<ReadonlyArray<ReadonlyArray<number>>>): MeshCheck {
+  const key = (v: ReadonlyArray<number>) => `${v[0].toFixed(3)},${v[1].toFixed(3)},${v[2].toFixed(3)}`;
+  const count = new Map<string, number>();
+  let degenerate = 0;
+  let vol = 0;
+  for (const t of tris) {
+    const ks = t.map(key);
+    if (ks[0] === ks[1] || ks[1] === ks[2] || ks[0] === ks[2]) {
+      degenerate += 1;
+      continue;
+    }
+    for (let i = 0; i < 3; i += 1) {
+      const e = `${ks[i]}|${ks[(i + 1) % 3]}`;
+      count.set(e, (count.get(e) ?? 0) + 1);
+    }
+    const [a, b, c] = t;
+    vol += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+  }
+  let open = 0;
+  for (const [e, n] of count) {
+    const [a, b] = e.split('|');
+    const back = count.get(`${b}|${a}`) ?? 0;
+    if (back < n) open += n - back;
+  }
+  const volume_cm3 = vol / 1000;
+  return { triangles: tris.length, open_edges: open, degenerate, volume_cm3, watertight: open === 0 && volume_cm3 > 0 };
+}
+
+/** Read an ASCII STL back into triangles (used by the package verifier). */
+export function parseStl(text: string): number[][][] {
+  const v = [...text.matchAll(/vertex\s+(\S+)\s+(\S+)\s+(\S+)/g)].map((m) => [Number(m[1]), Number(m[2]), Number(m[3])]);
+  const out: number[][][] = [];
+  for (let i = 0; i + 2 < v.length; i += 3) out.push([v[i], v[i + 1], v[i + 2]]);
+  return out;
 }
 
 /** Vertical plate in the X-Z plane (normal along Y), thickness t starting at y0. */

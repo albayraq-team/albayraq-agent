@@ -147,6 +147,7 @@ Nothing breaks. Every outside call has a time limit and a fallback, and the quot
 | 🔌 **Wiring** | A picture of the real parts with numbered wires, plus a schematic |
 | 💻 **Code** | Starter code for the board, the libraries to install, and how to upload |
 | 🖨️ **Chassis, three ways** | A 3-D printable **STL**, a laser-cut **DXF** sheet (3 mm acrylic or plywood), and an editable **OpenSCAD** file, plus an image of the expected robot |
+| 📐 **Engineering check** | Every design is checked before you print: closed (watertight) mesh, fits a 220 × 220 mm printer (decks that are too long are split with a splice plate), holes clear of each other, weight and balance point, steepest ramp it can climb, top speed, sensor heights, and sumo class size. Board hole patterns and screw sizes (M2 / M2.5 / M3) come from the makers' drawings |
 | 🛠️ **Build guide** | Difficulty, time, tools, steps and safety, adapted to the builder |
 | 📁 **Package** | A printable quote and one ZIP that the agent re-checks after export |
 
@@ -210,7 +211,7 @@ The AI model only helps **understand** requests. Prices, numbers and check resul
 | `agent/engine.ts`, `agent/specs.ts` | Compatibility checks with fixes, pins, wiring |
 | `agent/codegen.ts`, `agent/libraries.ts` | Starter code and library install steps |
 | `agent/wiringview.ts`, `agent/pictorial.ts` | Wiring steps, schematic, and the picture of real parts |
-| `agent/mechanical.ts`, `agent/geometry.ts`, `agent/render.ts` | Chassis, STL, 3-D model and robot image |
+| `agent/mechanical.ts`, `agent/geometry.ts`, `agent/render.ts` | Chassis (part sizes, brackets, packing, engineering checks), watertight solid kernel and STL, 3-D model and robot image |
 | `agent/cad.ts` | Laser-cut DXF sheet, its preview, the parametric OpenSCAD file, and their readers for verification |
 | `agent/buildguide.ts` | Builder profile and build guide |
 | `agent/exporter.ts` | Export (CSV, SVG, code, STL, DXF, OpenSCAD, report, ZIP) and verification |

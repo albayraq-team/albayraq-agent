@@ -99,6 +99,8 @@ export interface AgentRunView {
     notes_en: string[];
     notes_ar: string[];
     laser?: { sheet_w: number; sheet_h: number; fits_bed: boolean; pieces: number; parts: Array<{ name: string; name_ar: string; quantity: number }> } | null;
+    checks?: Array<{ id: string; status: 'ok' | 'warn' | 'info'; label_en: string; label_ar: string; value_en: string; value_ar: string }>;
+    analysis?: { mass_g: number; drive_share: number | null; max_slope_deg: number | null; top_speed_mps: number | null; push_kgf: number | null; footprint_mm: [number, number] } | null;
   } | null;
   code: {
     filename: string;
