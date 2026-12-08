@@ -22,6 +22,14 @@ export interface Understanding {
   owned_hints: string[];
   /** Extra subsystems the request implies (e.g. a pump for watering). */
   extra_roles: string[];
+  /** Specific modules the wording points to (e.g. alcohol → MQ-3). */
+  preferred_models: string[];
+  /** Handheld / battery powered rather than plugged in. */
+  portable: boolean;
+  /** Touches 220 V mains (lamps, heaters, AC): allowed, with a safety note. */
+  mains: boolean;
+  /** Harmful or illegal device (jammer, stun gun…): refused. */
+  refused: boolean;
   /** Set when the request is not a robot at all (laptop, phone…). */
   out_of_scope: boolean;
   /** Human-readable assumptions the agent made instead of asking. */
@@ -147,9 +155,99 @@ const CAPABILITIES: Array<{ role: string; words: string[]; ar: string; en: strin
   { role: 'flame_sensor', words: ['لهب', 'نار', 'flame'], ar: 'حساس لهب', en: 'a flame sensor' },
 ];
 
+
+// ---------------------------------------------------------------------------
+// Functions of electronics projects. Each maps the way people describe what a
+// project should do to the part role that does it, plus wording that points to
+// a specific module. Used for any project, robot or not.
+// ---------------------------------------------------------------------------
+export interface ProjectFunction {
+  role: string;
+  words: string[];
+  ar: string;
+  en: string;
+  prefer?: Array<{ words: string[]; model: string }>;
+}
+
+export const FUNCTIONS: ProjectFunction[] = [
+  { role: 'gas_sensor', words: ['غاز', 'تسرب', 'دخان', 'كحول', 'جوده الهوا', 'تلوث', 'ميثان', 'اول اكسيد', 'حريق', 'فحص الكحول', 'gas', 'smoke', 'alcohol', 'breathalyzer', 'breathalyser', 'air quality', 'co2', 'methane', 'carbon monoxide', 'pollution'], ar: 'حساس غاز', en: 'a gas sensor',
+    prefer: [{ words: ['كحول', 'alcohol', 'breath'], model: 'MQ-3' }, { words: ['جوده الهوا', 'تلوث', 'co2', 'air quality', 'pollution', 'تهويه'], model: 'MQ-135' }, { words: ['اول اكسيد', 'carbon monoxide', 'صوبه', 'مدفاه', 'heater'], model: 'MQ-7' }, { words: ['ميثان', 'غاز طبيعي', 'methane', 'natural gas'], model: 'MQ-4' }] },
+  { role: 'dust_sensor', words: ['غبار', 'dust', 'pm2.5', 'جزيئات'], ar: 'حساس غبار', en: 'a dust sensor' },
+  { role: 'temp_sensor', words: ['حراره', 'رطوبه الجو', 'الرطوبه والحراره', 'طقس', 'حاضنه', 'ترموستات', 'temperature', 'humidity', 'weather', 'incubator', 'thermostat', 'thermometer'], ar: 'حساس حرارة', en: 'a temperature sensor',
+    prefer: [{ words: ['ضغط جوي', 'محطه طقس', 'محطه ارصاد', 'pressure', 'weather station', 'barometer'], model: 'BME280' }, { words: ['حراره المي', 'حوض', 'سائل', 'water temperature', 'probe', 'aquarium'], model: 'DS18B20' }, { words: ['حاضنه', 'دقيق', 'incubator', 'accurate'], model: 'DHT22' }] },
+  { role: 'uv_sensor', words: ['فوق البنفسجيه', 'uv'], ar: 'حساس أشعة فوق بنفسجية', en: 'a UV sensor' },
+  { role: 'light_sensor', words: ['حساس ضوء', 'شده الضوء', 'ليل', 'نهار', 'العتمه', 'غروب', 'ldr', 'light sensor', 'lux', 'day night', 'darkness'], ar: 'حساس ضوء', en: 'a light sensor' },
+  { role: 'motion_sensor', words: ['حساس حركه', 'كشف حركه', 'حرامي', 'سرقه', 'لص', 'متسلل', 'pir', 'motion sensor', 'motion detect', 'intruder', 'burglar', 'presence'], ar: 'حساس حركة', en: 'a motion sensor' },
+  { role: 'touch_sensor', words: ['لمس', 'زر لمس', 'touch button', 'touch sensor'], ar: 'زر لمس', en: 'a touch button' },
+  { role: 'vibration_sensor', words: ['اهتزاز', 'زلزال', 'هزه', 'vibration sensor', 'earthquake', 'knock', 'tamper'], ar: 'حساس اهتزاز', en: 'a vibration sensor' },
+  { role: 'sound_sensor', words: ['تصفيق', 'ضجه', 'ازعاج', 'مستوى الصوت', 'clap', 'noise', 'sound level', 'sound sensor'], ar: 'حساس صوت', en: 'a sound sensor' },
+  { role: 'color_sensor', words: ['حساس لون', 'يفرز', 'فرز', 'colour sensor', 'color sensor', 'sorting'], ar: 'حساس ألوان', en: 'a colour sensor' },
+  { role: 'soil_sensor', words: ['تربه', 'زرع', 'الزرع', 'نباتات', 'نبته', 'ري', 'سقايه', 'يسقي', 'soil', 'plant', 'plants', 'garden', 'irrigation', 'watering'], ar: 'حساس رطوبة التربة', en: 'a soil moisture sensor',
+    prefer: [{ words: ['رخيص', 'cheap'], model: 'SOIL-RES' }] },
+  { role: 'water_sensor', words: ['مطر', 'تسريب مي', 'تسريب الماي', 'مستوى المي', 'مستوى الماي', 'خزان', 'فيضان', 'rain', 'leak', 'water level', 'tank', 'flood'], ar: 'حساس مي', en: 'a water sensor',
+    prefer: [{ words: ['مطر', 'rain'], model: 'RAIN-FC37' }, { words: ['خزان', 'tank'], model: 'FLOAT-SWITCH' }] },
+  { role: 'flow_sensor', words: ['تدفق', 'استهلاك المي', 'عداد مي', 'water flow', 'flow sensor', 'flow meter', 'flow rate', 'water meter'], ar: 'حساس تدفق', en: 'a flow sensor' },
+  { role: 'ph_sensor', words: ['حموضه', 'درجه الحموضه', 'ph sensor', 'ph level', 'ph meter', 'هيدروبونيك', 'زراعه مائيه', 'hydroponic'], ar: 'حساس pH', en: 'a pH sensor' },
+  { role: 'tds_sensor', words: ['جوده المي', 'مي الشرب', 'ملوحه', 'tds', 'water quality', 'salinity'], ar: 'حساس جودة المي', en: 'a water quality sensor' },
+  { role: 'heart_sensor', words: ['نبض', 'قلب', 'اكسجين', 'اوكسجين', 'heart', 'pulse', 'spo2', 'oximeter'], ar: 'حساس نبض', en: 'a heart-rate sensor',
+    prefer: [{ words: ['اكسجين', 'اوكسجين', 'spo2', 'oximeter', 'oxygen'], model: 'MAX30102' }] },
+  { role: 'load_cell', words: ['وزن', 'ميزان', 'يوزن', 'scale', 'weight', 'weigh', 'load cell'], ar: 'حساس وزن', en: 'a load cell',
+    prefer: [{ words: ['ميزان شخصي', 'وزن الشخص', 'body', 'person', 'شنطه', 'luggage'], model: 'HX711-200KG' }] },
+  { role: 'current_sensor', words: ['تيار', 'استهلاك الكهربا', 'قياس الكهربا', 'current sensor', 'power meter', 'energy meter', 'power consumption'], ar: 'حساس تيار', en: 'a current sensor',
+    prefer: [{ words: ['شمسي', 'بطاريه', 'solar', 'battery'], model: 'INA219' }] },
+  { role: 'distance_sensor', words: ['مسافه', 'ركن السياره', 'حساس ركن', 'بارك', 'تقرب من', 'قريب من', 'عداد زوار', 'عدد الاشخاص', 'عدد الزوار', 'parking', 'distance', 'proximity', 'visitor counter', 'people counter'], ar: 'حساس مسافة', en: 'a distance sensor',
+    prefer: [{ words: ['خزان', 'مقاوم للمي', 'tank', 'waterproof', 'outdoor'], model: 'JSN-SR04T' }] },
+  { role: 'fingerprint', words: ['بصمه', 'fingerprint'], ar: 'حساس بصمة', en: 'a fingerprint sensor' },
+  { role: 'rfid', words: ['كرت', 'بطاقه', 'بطاقات', 'حضور وغياب', 'دوام', 'rfid', 'nfc', 'card', 'attendance'], ar: 'قارئ بطاقات', en: 'an RFID reader' },
+  { role: 'keypad', words: ['رقم سري', 'كلمه سر', 'كلمه السر', 'باسورد', 'باسوورد', 'كود سري', 'keypad', 'pin code', 'password', 'passcode'], ar: 'لوحة أرقام', en: 'a keypad' },
+  { role: 'button', words: ['زر', 'كبسه', 'كبسات', 'button', 'push button'], ar: 'أزرار', en: 'buttons' },
+  { role: 'joystick', words: ['جويستيك', 'عصا تحكم', 'joystick'], ar: 'عصا تحكم', en: 'a joystick' },
+  { role: 'ir_remote', words: ['ريموت', 'جهاز تحكم عن بعد', 'remote control', 'ir remote'], ar: 'ريموت', en: 'an IR remote' },
+  { role: 'display', words: ['شاشه', 'يعرض', 'عرض القراءه', 'display', 'screen', 'lcd', 'oled', 'عداد رقمي'], ar: 'شاشة', en: 'a display',
+    prefer: [{ words: ['lcd', 'كبيره', 'large'], model: 'LCD1602-I2C' }, { words: ['ساعه رقميه', 'عداد', 'مؤقت', 'counter', 'timer', 'digital clock'], model: 'TM1637' }, { words: ['شاشه لمس', 'ملونه', 'touch screen', 'colour screen', 'color screen', 'graph'], model: 'TFT-28' }] },
+  { role: 'buzzer', words: ['انذار', 'صفاره', 'زامور', 'تنبيه صوتي', 'يزمر', 'يصفر', 'جرس', 'alarm', 'buzzer', 'beep', 'siren'], ar: 'جرس إنذار', en: 'an alarm buzzer',
+    prefer: [{ words: ['لحن', 'نغمه', 'melody', 'tone', 'music'], model: 'BUZZER-PASSIVE' }] },
+  { role: 'audio', words: ['رساله صوتيه', 'يحكي', 'ينطق', 'سماعه', 'سبيكر', 'mp3', 'voice', 'speaker', 'موسيقى', 'اغاني', 'music', 'audio'], ar: 'مشغّل صوت', en: 'an audio player' },
+  { role: 'led', words: ['ضو', 'ضوء', 'اضاءه', 'ليد', 'شريط اضاءه', 'led', 'leds', 'lights', 'lighting', 'rgb', 'neon', 'strip'], ar: 'إضاءة', en: 'lights',
+    prefer: [{ words: ['شريط', 'rgb', 'strip', 'neon', 'الوان'], model: 'WS2812B-1M' }, { words: ['مصفوفه', 'نص متحرك', 'matrix', 'scrolling'], model: 'MAX7219' }] },
+  { role: 'relay', words: ['ريليه', 'ريلاي', 'لمبه', 'لمبات', 'lamp', 'مكيف', 'سخان', 'اجهزه البيت', 'بيت ذكي', 'منزل ذكي', 'تشغيل الاجهزه', 'smart home', 'home automation', 'relay', 'appliance', 'appliances'], ar: 'ريليه', en: 'a relay',
+    prefer: [{ words: ['بيت ذكي', 'منزل ذكي', 'smart home', 'home automation', 'اجهزه البيت'], model: 'RELAY-4CH' }] },
+  { role: 'lock', words: ['قفل', 'باب', 'خزنه', 'جارور', 'door', 'lock', 'safe box', 'locker'], ar: 'قفل كهربائي', en: 'an electric lock' },
+  { role: 'stepper', words: ['ستيبر', 'موتور خطوه', 'ستاره', 'برادي', 'stepper', 'blinds', 'curtain'], ar: 'موتور خطوة', en: 'a stepper motor' },
+  { role: 'fan', words: ['مروحه', 'تهويه', 'تبريد', 'cooling fan', 'exhaust fan', 'fan control', 'cooling', 'ventilation'], ar: 'مروحة', en: 'a fan' },
+  { role: 'vibration', words: ['موتور هزاز', 'هزاز', 'يهز', 'بيهز', 'vibration motor', 'haptic', 'vibrates'], ar: 'موتور هزاز', en: 'a vibration motor' },
+  { role: 'gps', words: ['gps', 'جي بي اس', 'موقعه', 'مكانه', 'تتبع الموقع', 'تتبع موقع', 'موقع السياره', 'مكان السياره', 'وين السياره', 'location', 'tracker', 'tracking'], ar: 'GPS', en: 'a GPS' },
+  { role: 'gsm', words: ['رساله', 'رسايل', 'مسج', 'sms', 'يتصل', 'يرن', 'شريحه', 'sim card', 'sim800', 'gsm', 'phone call'], ar: 'شريحة اتصال (SMS)', en: 'a GSM module',
+    prefer: [{ words: ['4g', 'lte'], model: 'A7670' }] },
+  { role: 'rtc', words: ['ساعه رقميه', 'مواعيد', 'بموعد', 'جدول مواعيد', 'بوقت محدد', 'كل يوم الساعه', 'منبه', 'clock', 'schedule', 'alarm clock', 'rtc'], ar: 'ساعة', en: 'a real-time clock' },
+  { role: 'sd_card', words: ['تسجيل البيانات', 'يسجل', 'يخزن', 'ذاكره', 'sd', 'data log', 'datalog', 'logger', 'logging'], ar: 'بطاقة ذاكرة', en: 'an SD card logger' },
+  { role: 'wifi', words: ['واي فاي', 'وايفاي', 'انترنت', 'نت', 'تطبيق', 'من بعيد', 'عن بعد', 'لوحه تحكم', 'wifi', 'wi-fi', 'internet', 'iot', 'phone app', 'mobile app', 'dashboard', 'online', 'cloud', 'blynk', 'telegram', 'تيليجرام', 'واتساب', 'whatsapp'], ar: 'واي فاي', en: 'Wi-Fi' },
+  { role: 'servo', words: ['سيرفو', 'servo', 'يفتح ويسكر', 'باب صغير', 'موزع اكل', 'feeder'], ar: 'سيرفو', en: 'a servo' },
+  { role: 'pump', words: ['مضخه', 'مضخه مي', 'يسقي', 'بيسقي', 'سقايه', 'ري', 'نظام ري', 'pump', 'watering', 'irrigation'], ar: 'مضخة مي', en: 'a water pump' },
+  { role: 'camera', words: ['كاميرا', 'كاميره', 'تصوير', 'camera'], ar: 'كاميرا', en: 'a camera' },
+  { role: 'flame_sensor', words: ['لهب', 'نار', 'حريق', 'flame', 'fire'], ar: 'حساس لهب', en: 'a flame sensor' },
+];
+
+/** Roles that sense a hazard: a project with one of these and no way to tell anyone gets a buzzer. */
+export const ALARM_SENSORS = ['gas_sensor', 'dust_sensor', 'motion_sensor', 'vibration_sensor', 'water_sensor', 'flame_sensor'];
+/** Roles that tell a person something. */
+export const OUTPUT_ROLES = ['buzzer', 'display', 'led', 'audio', 'gsm', 'wifi', 'relay', 'vibration'];
+
+const PORTABLE = ['محمول', 'بالجيب', 'سوار', 'يلبس', 'ينلبس', 'ساعه يد', 'بطاريه قابله للشحن', 'portable', 'wearable', 'handheld', 'bracelet', 'rechargeable'];
+const MAINS = ['220', '230 v', '110 v', 'كهربا البيت', 'الكهربا الرئيسيه', 'بريزه', 'فيش', 'مكيف', 'سخان', 'غساله', 'mains', 'wall socket', 'air conditioner', 'water heater'];
+const HARMFUL = ['تشويش', 'جامر', 'صاعق', 'صعق', 'متفجر', 'قنبله', 'تجسس', 'تنصت', 'سكيمر', 'jammer', 'taser', 'stun gun', 'explosive', 'bomb', 'detonator', 'skimmer', 'spy on', 'eavesdrop'];
+const DEVICE_WORDS = ['جهاز', 'نظام', 'مشروع', 'حساس', 'دائره', 'سيستم', 'device', 'system', 'project', 'sensor', 'circuit', 'gadget', 'monitor', 'detector'];
+/** Robot archetypes matched by everyday words ("fire", "from the phone") that also describe devices. */
+const WEAK_TYPES: RobotType[] = ['rc_car', 'fire_fighter', 'obstacle_avoider', 'delivery_robot', 'camera_tracker', 'solar_bot', 'rover'];
+
+export const REFUSED_AR = 'ما بقدر أساعد بهاد الجهاز لأنه ممكن يأذي حدا أو ممنوع قانونياً. إذا عندك مشروع ثاني (روبوت، إنذار، بيت ذكي، قياس…) احكيلي عنه.';
+export const REFUSED_EN = 'I cannot help with this device because it can hurt people or is illegal. Tell me about another project (a robot, an alarm, smart home, a meter…).';
+export const NOT_ELECTRONICS_AR = 'هاد الطلب مش مشروع إلكتروني. أنا بجهّز قطع وتوصيل وكود لمشاريع الروبوتات والإلكترونيات (حساسات، إنذارات، بيت ذكي، قياس…). احكيلي شو المشروع وقديش الميزانية.';
+export const NOT_ELECTRONICS_EN = 'This is not an electronics project. I prepare parts, wiring and code for robots and electronics projects (sensors, alarms, smart home, meters…). Tell me the project and the budget.';
+
 const MOVES = ['يتحرك', 'بيتحرك', 'يمشي', 'بيمشي', 'يلف', 'ينظف', 'بينظف', 'تنظيف', 'يكنس', 'يدور', 'عجلات', 'move', 'moves', 'drive', 'drives', 'wheels', 'clean', 'cleaning', 'patrol', 'mobile'];
 const ROBOT_WORDS = ['روبوت', 'روبوتات', 'ربوت', 'robot', 'bot', 'اشي يتحرك', 'جهاز يتحرك'];
-const NOT_ROBOT = ['لابتوب', 'لاب توب', 'كمبيوتر', 'حاسوب', 'تلفون جديد', 'موبايل جديد', 'شاشه', 'سماعات', 'laptop', 'computer', 'pc', 'monitor', 'headphones', 'printer'];
+const NOT_ROBOT = ['لابتوب', 'لاب توب', 'كمبيوتر جديد', 'حاسوب', 'تلفون جديد', 'موبايل جديد', 'شاشه تلفزيون', 'سماعات', 'كنباي', 'كنب', 'تخت', 'ملابس', 'laptop', 'new computer', 'gaming pc', 'headphones', 'sofa', 'furniture', 'clothes'];
 
 const BLUETOOTH = ['بلوتوث', 'تلفون', 'موبايل', 'جوال', 'هاتف', 'bluetooth', 'phone', 'mobile', 'app'];
 const WIFI = ['واي فاي', 'وايفاي', 'انترنت', 'wifi', 'wi-fi', 'iot'];
@@ -272,12 +370,31 @@ export function understandRequest(raw: string): Understanding {
   }
 
   // Extra subsystems implied by the wording.
-  const extra = CAPABILITIES.filter((c) => containsAny(text, c.words).length > 0);
   const assumptions_ar: string[] = [];
   const assumptions_en: string[] = [];
   const mentionsRobot = containsAny(text, ROBOT_WORDS).length > 0;
   const moves = containsAny(text, MOVES).length > 0;
-  const outOfScope = !mentionsRobot && containsAny(text, NOT_ROBOT).length > 0;
+  const refused = containsAny(text, HARMFUL).length > 0;
+  const functions = FUNCTIONS.filter((f) => containsAny(text, f.words).length > 0);
+  const deviceWords = containsAny(text, DEVICE_WORDS).length > 0;
+  const outOfScope = refused || (!mentionsRobot && !functions.length && !deviceWords && containsAny(text, NOT_ROBOT).length > 0);
+
+  // A project that does not drive around: built from its functions instead of
+  // a robot archetype. A weak robot match ("fire", "from the phone") gives way
+  // when the request names functions and never mentions a robot or motion.
+  // A car can be the thing a device is for (tracker, parking sensor, car alarm), not the robot itself.
+  const forCar = mentionsCar && !bluetooth && (functions.some((f) => ['gps', 'gsm'].includes(f.role)) || containsAny(text, ['ركن', 'حساس ركن', 'بارك', 'انذار السياره', 'parking', 'car alarm', 'car tracker']).length > 0);
+  const isDevice = !refused && functions.length > 0 && !mentionsRobot && !moves && (!mentionsCar || forCar) && (!bestType || (WEAK_TYPES.includes(bestType) && bestScore < 3) || forCar);
+  if (isDevice) {
+    bestType = 'smart_device';
+    bestScore = Math.max(bestScore, 2);
+    matched.splice(0, matched.length, ...functions.map((f) => f.role));
+  }
+  // Robots keep their archetype and take the extra functions on top; a device
+  // takes every function as a part.
+  const extra: Array<{ role: string; ar: string; en: string }> = isDevice
+    ? functions.map((f) => ({ role: f.role, ar: f.ar, en: f.en }))
+    : CAPABILITIES.filter((c) => containsAny(text, c.words).length > 0);
 
   // A robot we have no archetype for: start from a general wheeled base and
   // say so, instead of asking the owner to classify it.
@@ -292,6 +409,13 @@ export function understandRequest(raw: string): Understanding {
     assumptions_ar.push(`أضفت ${e.ar} لأن الطلب بيحكي عنها.`);
     assumptions_en.push(`Added ${e.en} because the request mentions it.`);
   }
+  const preferred_models = functions.flatMap((f) => (f.prefer ?? []).filter((pr) => containsAny(text, pr.words).length > 0).slice(0, 1).map((pr) => pr.model));
+  const portable = containsAny(text, PORTABLE).length > 0;
+  const mains = containsAny(text, MAINS).length > 0;
+  if (mains) {
+    assumptions_ar.push('الطلب فيه أجهزة على كهربا 220: الريليه بيفصل ويوصل، بس توصيل جهة الـ 220 لازم يعمله كهربائي جوّا علبة مسكّرة.');
+    assumptions_en.push('The request switches 220 V appliances: the relay does the switching, but the mains side must be wired by an electrician inside a closed box.');
+  }
 
   const budget = extractBudget(raw);
   const owned = OWNED_PATTERNS.filter(([, words]) => containsAny(text, words).length > 0).map(([role]) => role);
@@ -303,19 +427,19 @@ export function understandRequest(raw: string): Understanding {
   let question_ar: string | null = null;
   let question_en: string | null = null;
   if (missing.includes('robot_type') && missing.includes('budget')) {
-    question_ar = 'شو نوع الروبوت اللي بدك إياه (مثلاً متبع خط، سيارة بلوتوث، روبوت بيبعد عن الحيطان)؟ وقديش الميزانية بالدينار؟';
-    question_en = 'What kind of robot do you need (e.g. line follower, Bluetooth car, obstacle avoider), and what is the budget in JOD?';
+    question_ar = 'شو بدك المشروع يعمل بالضبط (مثلاً روبوت متبع خط، إنذار غاز، باب ببصمة، ري ذكي)؟ وقديش الميزانية بالدينار؟';
+    question_en = 'What exactly should the project do (e.g. a line-following robot, a gas alarm, a fingerprint door, smart irrigation), and what is the budget in JOD?';
   } else if (missing.includes('budget')) {
     question_ar = 'قديش الميزانية القصوى بالدينار؟ ما رح أبحث عن قطع قبل ما أعرف الميزانية.';
     question_en = 'What is the maximum budget in JOD? I will not search for parts until I know it.';
   } else if (missing.includes('robot_type')) {
-    question_ar = 'شو نوع الروبوت أو شو لازم يعمل بالضبط؟';
-    question_en = 'What kind of robot is it, or what exactly should it do?';
+    question_ar = 'شو لازم يعمل المشروع بالضبط؟ احكيلي شو بيحس فيه وشو بيعمل (مثلاً: بيحس بالغاز وبيطلق إنذار).';
+    question_en = 'What exactly should the project do? Tell me what it senses and what it does (for example: senses gas and sounds an alarm).';
   }
 
   if (outOfScope) {
-    question_ar = 'هاد الطلب مش روبوت. أنا بجهّز عروض أسعار لروبوتات ومشاريع إلكترونية متحركة بس. احكيلي شو الروبوت المطلوب وقديش الميزانية.';
-    question_en = 'This request is not a robot. I prepare quotes for robots and moving electronics projects only. Tell me the robot and the budget.';
+    question_ar = refused ? REFUSED_AR : NOT_ELECTRONICS_AR;
+    question_en = refused ? REFUSED_EN : NOT_ELECTRONICS_EN;
   }
 
   const confidence = bestType ? Math.min(0.95, 0.55 + bestScore * 0.12) : 0.2;
@@ -328,6 +452,10 @@ export function understandRequest(raw: string): Understanding {
     owned_hints: owned,
     extra_roles: [...new Set(extra.map((e) => e.role))].filter((r) => r !== 'flame_sensor' || bestType !== 'fire_fighter'),
     out_of_scope: outOfScope,
+    preferred_models,
+    portable,
+    mains,
+    refused,
     assumptions_ar,
     assumptions_en,
     matched_keywords: matched,

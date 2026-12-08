@@ -1,5 +1,5 @@
 {
-  "description": "15 synthetic customer requests in Jordanian Arabic written by the Albayraq team, plus 9 unseen/edge inputs (other languages, unknown robot types, out-of-scope, nonsense, odd budgets). No real customer data. Used by scripts/test-scenarios.ts.",
+  "description": "15 synthetic customer requests in Jordanian Arabic written by the Albayraq team, plus 9 unseen/edge inputs (other languages, unknown robot types, out-of-scope, nonsense, odd budgets). No real customer data. Used by scripts/test-scenarios.ts. D01–D12 are electronics projects that are not robots (alarms, access control, IoT, measurement).",
   "scenarios": [
     {
       "id": "S01",
@@ -138,6 +138,126 @@
         "budget_jod": null,
         "status": "needs_input"
       }
+    },
+    {
+      "id": "D01",
+      "request": "بدي مشروع حساس غاز بيطلق انذار، ميزانيتي 25 دينار",
+      "expect": {
+        "robot_type": "smart_device",
+        "budget_jod": 25,
+        "status": "awaiting_approval",
+        "needs_role": "gas_sensor"
+      }
+    },
+    {
+      "id": "D02",
+      "request": "باب بيفتح ببصمة بـ 45 دينار",
+      "expect": {
+        "robot_type": "smart_device",
+        "budget_jod": 45,
+        "status": "awaiting_approval",
+        "needs_role": "lock"
+      }
+    },
+    {
+      "id": "D03",
+      "request": "محطة طقس بتبعت القراءات على التلفون بحدود 35 دينار",
+      "expect": {
+        "robot_type": "smart_device",
+        "budget_jod": 35,
+        "status": "awaiting_approval",
+        "needs_role": "temp_sensor"
+      }
+    },
+    {
+      "id": "D04",
+      "request": "نظام ري ذكي للحديقة بـ 30 دينار",
+      "expect": {
+        "robot_type": "smart_device",
+        "budget_jod": 30,
+        "status": "awaiting_approval",
+        "needs_role": "pump"
+      }
+    },
+    {
+      "id": "D05",
+      "request": "تتبع موقع السيارة وبعت رسالة SMS بحدود 60 دينار",
+      "expect": {
+        "robot_type": "smart_device",
+        "budget_jod": 60,
+        "status": "awaiting_approval",
+        "needs_role": "gps"
+      }
+    },
+    {
+      "id": "D06",
+      "request": "بيت ذكي بتحكم فيه من التلفون ميزانيتي 50",
+      "expect": {
+        "robot_type": "smart_device",
+        "budget_jod": 50,
+        "status": "awaiting_approval",
+        "needs_role": "relay"
+      }
+    },
+    {
+      "id": "D07",
+      "request": "جهاز حضور وغياب بالبطاقات 30 JD",
+      "expect": {
+        "robot_type": "smart_device",
+        "budget_jod": 30,
+        "status": "awaiting_approval",
+        "needs_role": "rfid"
+      }
+    },
+    {
+      "id": "D08",
+      "request": "بدي جهاز يقيس النبض والاكسجين ويعرضهم على شاشة 30 دينار",
+      "expect": {
+        "robot_type": "smart_device",
+        "budget_jod": 30,
+        "status": "awaiting_approval",
+        "needs_role": "heart_sensor"
+      }
+    },
+    {
+      "id": "D09",
+      "request": "حساس ركن للسيارة بيزمر لما تقرب من الحيط 15 دينار",
+      "expect": {
+        "robot_type": "smart_device",
+        "budget_jod": 15,
+        "status": "awaiting_approval",
+        "needs_role": "distance_sensor"
+      }
+    },
+    {
+      "id": "D10",
+      "request": "Smart plant watering system with a soil moisture sensor, 25 JD",
+      "expect": {
+        "robot_type": "smart_device",
+        "budget_jod": 25,
+        "status": "awaiting_approval",
+        "needs_role": "soil_sensor"
+      }
+    },
+    {
+      "id": "D11",
+      "request": "بدي ميزان رقمي بشاشة 20 دينار",
+      "expect": {
+        "robot_type": "smart_device",
+        "budget_jod": 20,
+        "status": "awaiting_approval",
+        "needs_role": "load_cell"
+      }
+    },
+    {
+      "id": "D12",
+      "request": "انذار حريق للبيت ب 20 دينار",
+      "expect": {
+        "robot_type": "smart_device",
+        "budget_jod": 20,
+        "status": "awaiting_approval",
+        "needs_role": "flame_sensor"
+      }
     }
   ],
   "unseen": [
@@ -188,6 +308,22 @@
       "id": "U09",
       "request": "بدي روبوت يلحق الكورة ويشوطها، ميزانيتي ٩٠",
       "expect_status": "awaiting_approval"
+    },
+    {
+      "id": "U10",
+      "request": "بدي جهاز تشويش على شبكة الموبايل",
+      "expect_status": "needs_input"
+    },
+    {
+      "id": "U11",
+      "request": "بدي كنباية للصالون بـ 300 دينار",
+      "expect_status": "needs_input"
+    },
+    {
+      "id": "U12",
+      "request": "I want a breathalyzer with a screen, 25 JD",
+      "expect_status": "awaiting_approval",
+      "expect_role": "gas_sensor"
     }
   ]
 }

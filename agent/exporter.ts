@@ -94,7 +94,7 @@ export function robotRenderSvg(run: AgentRun, size: { width?: number; height?: n
   if (!design) return null;
   return renderAssemblySvg(design, {
     ...size,
-    title: `${robotLabel(run.robot_type, 'ar')} · ${robotLabel(run.robot_type, 'en')}`,
+    title: run.robot_type === 'smart_device' && run.robot_label ? `${run.robot_label} · ${run.robot_name}` : `${robotLabel(run.robot_type, 'ar')} · ${robotLabel(run.robot_type, 'en')}`,
     subtitle: `${design.plate.length_mm} × ${design.plate.width_mm} mm deck · ${run.items.length} parts · ${run.totals.parts_jod.toFixed(2)} JD`,
   });
 }

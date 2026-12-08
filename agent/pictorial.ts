@@ -114,7 +114,7 @@ function controllerArt(node: WiringNode, used: string[]): Art {
   } else if (m.includes('ESP32')) {
     [top, bottom, fill, name] = [ESP_TOP, ESP_BOTTOM, '#212529', 'ESP32'];
   } else if (m.includes('NANO') || m === 'OWNED' || used.some((p) => /^D\d+$/.test(p))) {
-    [top, bottom, fill, name] = [NANO_TOP, NANO_BOTTOM, '#0b5fa5', m === 'OWNED' ? 'Arduino' : 'Arduino Nano'];
+    [top, bottom, fill, name] = [NANO_TOP, NANO_BOTTOM, '#0b5fa5', m === 'OWNED' ? 'Arduino' : m.includes('UNO') ? 'Arduino Uno' : 'Arduino Nano'];
   } else {
     const power = used.filter((p) => /V|GND|3V3/.test(p) && !/^P[A-C]\d/.test(p));
     const sig = used.filter((p) => !power.includes(p));

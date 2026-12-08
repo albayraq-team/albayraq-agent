@@ -62,6 +62,7 @@ const centred = (dx: number, dy: number): P2[] => [[-dx / 2, -dy / 2], [dx / 2, 
 // published (src says which); "typical module" means sizes vary by seller.
 const BOARDS: Record<string, BoardDim> = {
   'NANO-R3': { l: 43.2, w: 18.5, h: 8, holes: centred(40.6, 15.2), screw: 'M2', color: '#1c7ed6', src: 'Arduino Nano drawing (Ø1.78 mm holes)' },
+  'UNO-R3': { l: 68.6, w: 53.3, h: 12, holes: [[-20.3, -24.1], [-19, 24.1], [31.8, -18.9], [31.8, 9]], screw: 'M3', color: '#1c7ed6', src: 'Arduino Uno Rev3 drawing (Ø3.2 mm holes)' },
   OWNED: { l: 68.6, w: 53.3, h: 12, holes: [[-20.3, -24.1], [-19, 24.1], [31.8, -18.9], [31.8, 9]], screw: 'M3', color: '#1c7ed6', src: 'Arduino Uno Rev3 drawing (Ø3.2 mm holes)' },
   'ESP32-DEVKIT': { l: 51.5, w: 28.5, h: 10, holes: [], color: '#343a40', src: 'ESP32 DevKit: most versions have no mounting holes, so cable-tie slots' },
   'PICO-W': { l: 51, w: 21, h: 4, holes: centred(47, 11.4), screw: 'M2', color: '#2b8a3e', src: 'Raspberry Pi Pico W datasheet (Ø2.1 mm holes)' },
@@ -97,7 +98,7 @@ const BOARDS: Record<string, BoardDim> = {
 
 /** Typical masses (g) used for the balance and drive checks. */
 const MASS_G: Record<string, number> = {
-  'NANO-R3': 7, OWNED: 25, 'ESP32-DEVKIT': 10, 'PICO-W': 4, 'F411-BLACK-PILL': 5, 'PI-5-4GB': 46, 'ORIN-NANO-SUPER': 176,
+  'NANO-R3': 7, 'UNO-R3': 25, OWNED: 25, 'ESP32-DEVKIT': 10, 'PICO-W': 4, 'F411-BLACK-PILL': 5, 'PI-5-4GB': 46, 'ORIN-NANO-SUPER': 176,
   L298N: 30, TB6612FNG: 3, DRV8833: 2, BTS7960: 66, MDD10A: 60, 'LM2596-5V': 12, MP1584: 2, 'UBEC-5V-5A': 12,
   'HC-05': 3, PCA9685: 9, MPU6050: 3, MPU9250: 3, BNO085: 3, NRF24L01: 4, 'ELRS-2.4': 2, 'HC-SR04': 9, VL53L0X: 1, 'TF-LUNA': 5,
   'ESP32-CAM': 10, 'CAM-V3': 4, 'TCRT5000-5CH': 8, 'QTR-8RC': 3, 'LINE-16CH': 15, SG90: 9, MG90S: 14, MG996R: 55,
@@ -1298,8 +1299,12 @@ function deckDesign(type: RobotType, items: QuoteItem[]): MechanicalDesign {
   const stackNote = stack.length ? ` The ${stack.map((i) => i.name).join(' and ')} stack on one ${stackBoard?.holes.length ? (Math.abs(stackBoard.holes[0][0]) * 2).toFixed(1) : ''} mm pattern with nylon standoffs.` : '';
   const stackNoteAr = stack.length ? ` ${stack.map((i) => i.name).join(' و')} فوق بعض على نفس نمط الثقوب بأعمدة نايلون.` : '';
   return finish('deck', { length_mm: L, width_mm: W, thickness_mm: T }, 0, printed, assembly,
-    [`${L.toFixed(0)} × ${W.toFixed(0)} mm electronics deck with standoffs sized to each board's screws; it bolts to the ${type.replace(/_/g, ' ')} frame at the four corners.${stackNote}`],
-    [`صفيحة إلكترونيات ${L.toFixed(0)} × ${W.toFixed(0)} ملم فيها أعمدة بمقاس براغي كل لوحة، وبتنربط على الفريم من الزوايا الأربع.${stackNoteAr}`], deckFlat, checks, analysis);
+    [type === 'smart_device'
+      ? `${L.toFixed(0)} × ${W.toFixed(0)} mm mounting plate with standoffs sized to each board's screws; screw it inside a box or onto a wall through the four corner holes.`
+      : `${L.toFixed(0)} × ${W.toFixed(0)} mm electronics deck with standoffs sized to each board's screws; it bolts to the ${type.replace(/_/g, ' ')} frame at the four corners.${stackNote}`],
+    [type === 'smart_device'
+      ? `صفيحة تركيب ${L.toFixed(0)} × ${W.toFixed(0)} ملم فيها أعمدة بمقاس براغي كل لوحة، بتنربط جوّا علبة أو على الحيط من الزوايا الأربع.`
+      : `صفيحة إلكترونيات ${L.toFixed(0)} × ${W.toFixed(0)} ملم فيها أعمدة بمقاس براغي كل لوحة، وبتنربط على الفريم من الزوايا الأربع.${stackNoteAr}`], deckFlat, checks, analysis);
 }
 
 function finish(

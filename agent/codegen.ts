@@ -4,6 +4,7 @@
 import type { RobotType } from '../src/types.ts';
 import { DRIVERS } from './specs.ts';
 import type { QuoteItem, Wiring } from './engine.ts';
+import { deviceCode } from './devicecode.ts';
 
 export interface CodeFile {
   filename: string;
@@ -384,6 +385,7 @@ void loop() {
 export function generateCode(robotName: string, type: RobotType, items: QuoteItem[], wiring: Wiring | null): CodeFile | null {
   if (!wiring) return null;
   if (wiring.family === 'fc') return betaflightSetup(robotName, items);
+  if (type === 'smart_device' && wiring.family !== 'linux') return deviceCode(robotName, items, wiring);
   if (!items.some((i) => i.role === 'motor_driver') && items.some((i) => i.role === 'servo') && wiring.family !== 'linux') {
     return armCode(robotName, items, wiring);
   }

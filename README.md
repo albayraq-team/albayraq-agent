@@ -63,8 +63,11 @@ Paste any of these into the live site:
 | 2 | `روبوت بيبعد عن الحيطان لمشروع تخرج` | No budget given → the agent **asks** first. Answer `45` |
 | 3 | `بدي سيارة بتتحكم فيها من التلفون، ميزانيتي 40` | Adds Bluetooth and **swaps the battery** because the first one couldn't power the board |
 | 4 | `I need a robot that waters my plants, budget 70 JD` | A type it has never seen → mobile robot **with a water pump** |
-| 5 | `بدي لابتوب للجامعة بـ 500 دينار` | Politely refused (not a robot), then asks which robot you need |
-| 6 | Switch to **بدي أبني روبوت**, then `هدية لابني عمره 10 سنين، سيارة بيتحكم فيها من التلفون ب 40 دينار` | Reads *age 10, first build*: every part explained simply, plus a **Build guide** with safety notes |
+| 5 | `بدي مشروع حساس غاز بيطلق انذار، ميزانيتي 25 دينار` | Not a robot: an **electronics project** (gas sensor + alarm, Arduino Uno, 5 V adapter) with its own code that sounds the alarm |
+| 6 | `باب بيفتح ببصمة بـ 45 دينار` | Fingerprint sensor, **12 V lock through a relay**, 12 V adapter and a 5 V buck: the agent adds what the lock depends on |
+| 7 | `محطة طقس بتبعت القراءات على التلفون بحدود 35 دينار` | Picks an **ESP32** for Wi-Fi; the code serves a page you open on the phone |
+| 8 | `بدي لابتوب للجامعة بـ 500 دينار` · `بدي جهاز تشويش على الشبكة` | Not an electronics project → asks what to build · harmful device → declined |
+| 9 | Switch to **بدي أبني روبوت**, then `هدية لابني عمره 10 سنين، سيارة بيتحكم فيها من التلفون ب 40 دينار` | Reads *age 10, first build*: every part explained simply, plus a **Build guide** with safety notes |
 
 ➕ 15 more Jordanian-Arabic requests and 9 unusual inputs: [`agent/scenarios.json`](agent/scenarios.json)
 
@@ -142,6 +145,7 @@ Nothing breaks. Every outside call has a time limit and a fallback, and the quot
 
 | | |
 |---|---|
+| 🧩 **Any electronics project** | Robots, and also alarms, sensors, access control, smart home, IoT, health, farming and measurement: the request is split into **functions** (what it senses, how it tells you, what it switches) and each function gets a part from a catalog of **188 modules** with full electrical specs |
 | 🧾 **Parts list** | Prices, store links, and a *live* or *estimate* label on each part |
 | 🔍 **Checks** | Voltage, current, signal levels, pins, budget, and the fixes the agent made |
 | 🔌 **Wiring** | A picture of the real parts with numbered wires, plus a schematic |

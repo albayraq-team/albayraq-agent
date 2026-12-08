@@ -108,7 +108,7 @@ export function buildGuide(
   let difficulty: 1 | 2 | 3 = drone || linux ? 3 : arm || items.length > 10 || robotType === 'sumo' ? 2 : 1;
   if (solderParts.length > 3 && difficulty === 1) difficulty = 2;
   const beginner = profile.experience === 'beginner';
-  const baseHours = drone ? 8 : linux ? 10 : arm ? 5 : 3;
+  const baseHours = robotType === 'smart_device' ? 2 : drone ? 8 : linux ? 10 : arm ? 5 : 3;
   const hours = Math.round((baseHours + items.length * 0.25) * (beginner ? 1.6 : profile.experience === 'pro' ? 0.7 : 1) * 2) / 2;
 
   const tools: BilingualLine[] = [
@@ -124,7 +124,46 @@ export function buildGuide(
   const steps: GuideStep[] = [];
   const add = (title_ar: string, title_en: string, detail_ar: string, detail_en: string, solder = false) =>
     steps.push({ title_ar, title_en, detail_ar, detail_en, solder });
+  const device = robotType === 'smart_device';
+  if (device) {
+    // Electronics project: breadboard first, then calibrate, then the big loads, then the box.
+    difficulty = items.some((i) => ['gsm', 'fingerprint', 'gps', 'sd_card'].includes(i.role)) || items.length > 8 ? 2 : 1;
+    add('طابق القطع مع القائمة', 'Check the parts against the list',
+      'افرد كل القطع وطابقها مع القائمة، وتأكد من اسم كل موديول المكتوب عليه (مثلاً MQ-2 أو BME280).',
+      'Lay out every part, tick it off the list and check the name printed on each module (for example MQ-2 or BME280).');
+    if (solderParts.length) {
+      add('اللحام أولاً', 'Do the soldering first',
+        profile.solder === false ? `هاي القطع غالباً بدها لحام: ${solderParts.join('، ')}. اطلب من المحل يلحمها وقت الشراء.` : `الحم أطراف هاي القطع: ${solderParts.join('، ')}.`,
+        profile.solder === false ? `These parts usually need soldering: ${solderParts.join(', ')}. Ask the shop to solder them when you buy.` : `Solder the headers on: ${solderParts.join(', ')}.`, true);
+    }
+    add('ركّبه على البريدبورد', 'Build it on the breadboard',
+      'اتبع خطوات التوصيل المرقّمة بتبويب التوصيل وركّب كل إشي على البريدبورد أول، والكهربا من كيبل USB بس. لا توصل أي حمل كبير (قفل، مضخة، ريليه 220) هلأ.',
+      'Follow the numbered steps in the wiring tab and build everything on the breadboard first, powered from USB only. Leave big loads (lock, pump, 220 V relay side) disconnected for now.');
+    add('ارفع الكود وشوف القراءات', 'Upload the code and watch the readings',
+      'نزّل المكتبات من تبويب الكود وارفع الملف، وافتح Serial Monitor على 115200. لازم تشوف قراءة كل حساس بتتغير لما تقرّب إيدك أو تغيّر الظرف.',
+      'Install the libraries from the code tab, upload, and open the Serial Monitor at 115200. Each sensor reading should change when you move your hand or change the conditions.');
+    const cal: string[] = [];
+    const calEn: string[] = [];
+    if (roleIs(items, 'gas_sensor')) { cal.push('حساس الغاز بدو 2–3 دقايق يسخن، وبعدين اضبط GAS_LIMIT فوق قراءة الهوا النظيف'); calEn.push('let the gas sensor warm up 2–3 minutes, then set GAS_LIMIT above the clean-air reading'); }
+    if (roleIs(items, 'soil_sensor')) { cal.push('قيس حساس التربة بالهوا وبكاسة مي واكتب القيم بـ SOIL_DRY و SOIL_WET'); calEn.push('read the soil probe in air and in a glass of water and set SOIL_DRY and SOIL_WET'); }
+    if (roleIs(items, 'load_cell')) { cal.push('حط وزن معروف واضبط SCALE_FACTOR لحد ما الرقم يطابق'); calEn.push('put a known weight on and adjust SCALE_FACTOR until it reads right'); }
+    if (roleIs(items, 'fingerprint')) { cal.push('سجّل البصمات بمثال enroll من مكتبة Adafruit Fingerprint'); calEn.push('enrol fingers with the enroll example of the Adafruit Fingerprint library'); }
+    if (roleIs(items, 'rfid')) { cal.push('مرّر كل بطاقة، انسخ رقمها من الشاشة وحطه بـ ALLOWED_CARDS'); calEn.push('tap each card, copy its UID from the Serial Monitor into ALLOWED_CARDS'); }
+    if (roleIs(items, 'keypad')) { cal.push('غيّر PIN_CODE لرقمك السري'); calEn.push('change PIN_CODE to your own code'); }
+    if (roleIs(items, 'wifi')) { cal.push('اكتب اسم الواي فاي وكلمة السر بأول الملف، وافتح العنوان اللي بيطلع على التلفون'); calEn.push('put your Wi-Fi name and password at the top of the file and open the address it prints on your phone'); }
+    if (roleIs(items, 'gsm')) { cal.push('حط رقم التلفون بـ ALERT_PHONE وتأكد إنه الشريحة فيها رصيد'); calEn.push('set ALERT_PHONE and make sure the SIM has credit'); }
+    if (cal.length) add('المعايرة والإعداد', 'Calibrate and set up', `${cal.join('؛ ')}.`, `${calEn.join('; ')}.`);
+    if (roleIs(items, 'relay', 'lock', 'pump', 'fan', 'stepper')) {
+      add('وصّل الأحمال الكبيرة', 'Connect the big loads',
+        'افصل الكهربا، وصّل القفل أو المضخة أو المروحة على الريليه ومصدرها، وجرّب. أي جهاز على كهربا 220 لازم يوصّله كهربائي جوّا علبة مسكّرة.',
+        'Power off, connect the lock, pump or fan to the relay and its supply, then test. Anything on 220 V must be wired by an electrician inside a closed box.');
+    }
+    add(hasPrintedParts ? 'اطبع صفيحة التركيب وركّب المشروع' : 'ثبّت المشروع', hasPrintedParts ? 'Print the mounting plate and install' : 'Install it',
+      hasPrintedParts ? 'اطبع ملف STL (من تبويب التصميم)، ثبّت اللوحات على الأعمدة، وحط المشروع بمكانه (الحساسات لبرّا، وحساس الغاز قريب من مصدر الغاز).' : 'ثبّت اللوحات بعلبة أو على الحيط، والحساسات باتجاه اللي بتقيسه.',
+      hasPrintedParts ? 'Print the STL from the design tab, screw the boards onto the standoffs, and install the project where it works (sensors facing out, gas sensor near the gas source).' : 'Fix the boards in a box or on a wall, sensors facing what they measure.');
+  }
 
+  if (!device) {
   add('طابق القطع مع القائمة', 'Check the parts against the list',
     'افرد كل القطع وطابقها مع القائمة. جرّب كل موتور ثانية وحدة على البطارية للتأكد إنه شغال.',
     'Lay out every part and tick it off the list. Touch each motor to the battery for a second to make sure it spins.');
@@ -188,11 +227,21 @@ export function buildGuide(
       'Tune the line-sensor threshold on the black line, or the stopping distance, using the numbers at the top of the code.');
   }
 
+  }
+
   const safety: BilingualLine[] = [];
   if (isLipoAny(items)) {
     safety.push({ ar: 'بطارية الليثيوم (LiPo): اشحنها بشاحن موازن وتحت نظرك، ولا تستعملها إذا انتفخت.', en: 'LiPo battery: charge it on a balance charger and never unattended; stop using it if it puffs up.' });
   }
-  safety.push({ ar: 'حط مفتاح تشغيل أو فيوز على سلك البطارية الموجب، وافصل البطارية وقت التوصيل.', en: 'Put a switch or fuse on the battery positive lead and unplug the battery while wiring.' });
+  if (!device || items.some((i) => i.role === 'battery')) safety.push({ ar: 'حط مفتاح تشغيل أو فيوز على سلك البطارية الموجب، وافصل البطارية وقت التوصيل.', en: 'Put a switch or fuse on the battery positive lead and unplug the battery while wiring.' });
+  if (device) {
+    safety.push({ ar: 'افصل الكهربا (USB والمحوّل) قبل ما تغيّر أي سلك.', en: 'Unplug USB and the adapter before changing any wire.' });
+    if (roleIs(items, 'relay')) safety.push({ ar: 'جهة الـ 220 فولت بالريليه خطيرة: لازم كهربائي مختص وعلبة مسكّرة، وما تلمسها والفيش موصول.', en: 'The 220 V side of the relay is dangerous: an electrician and a closed box, and never touch it while plugged in.' });
+    if (roleIs(items, 'gas_sensor')) safety.push({ ar: 'حساس الغاز بيسخن وهو شغال، وهاد مشروع تعليمي مش بديل عن كاشف غاز معتمد.', en: 'The gas sensor gets hot, and this is a learning project, not a replacement for a certified gas detector.' });
+    if (roleIs(items, 'heart_sensor')) safety.push({ ar: 'قراءات النبض والأكسجين تعليمية بس، مش جهاز طبي.', en: 'Pulse and oxygen readings are for learning only, not a medical device.' });
+    if (roleIs(items, 'pump', 'water_sensor', 'soil_sensor')) safety.push({ ar: 'خلي الإلكترونيات بعيدة عن المي، والمضخة والأسلاك بعلبة ما بتدخلها مي.', en: 'Keep electronics away from water; put the pump wiring in a box water cannot get into.' });
+    if (roleIs(items, 'lock')) safety.push({ ar: 'خلي مفتاح عادي أو طريقة فتح يدوية للباب لو انقطعت الكهربا.', en: 'Keep a normal key or manual release in case the power goes out.' });
+  }
   if (drone) safety.push({ ar: 'المراوح خطيرة: شيلها وقت أي تجربة على الطاولة.', en: 'Propellers are dangerous: remove them for any bench test.' });
   if (solderParts.length && profile.solder !== false) safety.push({ ar: 'اللحام بمكان فيه تهوية، ورجّع الكاوية على حاملها دايماً.', en: 'Solder in a ventilated space and always return the iron to its stand.' });
   if (profile.age !== null && profile.age < 14) {
@@ -204,7 +253,7 @@ export function buildGuide(
   if (profile.solder === false && solderParts.length) adapted.push({ ar: `ما عندك كاوية، فحددت ${solderParts.length} قطع بدها لحام عشان تطلب من المحل يلحمها.`, en: `No soldering iron: flagged ${solderParts.length} parts to have soldered at the shop.` });
   if (profile.solder === false && !solderParts.length) adapted.push({ ar: 'كل القطع المختارة بتتركب بدون لحام.', en: 'Every chosen part assembles without soldering.' });
   if (profile.age !== null && profile.age < 14) adapted.push({ ar: 'أضفت تنبيهات أمان لأنه الباني صغير بالعمر.', en: 'Added safety notes because the builder is young.' });
-  if (difficulty === 3 && beginner) adapted.push({ ar: 'تنبيه: هالروبوت صعب لأول تجربة، الأفضل تبلش بمتبع خط أو سيارة بلوتوث.', en: 'Heads-up: this robot is hard for a first build; a line follower or Bluetooth car is a gentler start.' });
+  if (difficulty === 3 && beginner && !device) adapted.push({ ar: 'تنبيه: هالروبوت صعب لأول تجربة، الأفضل تبلش بمتبع خط أو سيارة بلوتوث.', en: 'Heads-up: this robot is hard for a first build; a line follower or Bluetooth car is a gentler start.' });
 
   const groups = new Map<string, ShoppingGroup>();
   for (const it of items) {

@@ -18,6 +18,7 @@ export type RobotType =
   | 'fire_fighter'
   | 'solar_bot'
   | 'humanoid'
+  | 'smart_device'
   | 'custom';
 
 export type ProjectStatus = 'draft' | 'planning' | 'in_progress' | 'ready' | 'archived';

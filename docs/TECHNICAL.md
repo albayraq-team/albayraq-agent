@@ -14,7 +14,7 @@ Two users share the same agent: a **shop owner** quoting a customer (main user, 
  owner's request (Jordanian Arabic / English)
    │
    ▼  1 UNDERSTAND   rules (dialect keywords, spoken numbers, currencies) + LLM intake
-   │                 → robot type, budget JOD, extra subsystems, out-of-scope?
+   │                 → robot type or electronics project + its functions, budget JOD, out-of-scope / harmful?
    │                 → missing budget or type: STOP and ask the owner
    ▼  2 PLAN         subsystems for the robot type, budget split by role weight
    ▼  3 SEARCH       Tool 1 per part: Mouser API (price, stock, datasheet), exchange-rate API,
@@ -71,7 +71,8 @@ orders, pays or contacts anyone.
 ## 5. What worked and what didn't
 
 **Worked**
-- Dialect intake: 15 Jordanian-Arabic scenarios + 9 unseen inputs pass end to end (`npm run test:agent`), including asking for a missing budget and refusing non-robots.
+- Any electronics project, not only robots: requests are split into functions (sense gas, show a reading, switch a lock…) mapped to parts; dependencies are added automatically (a 12 V lock brings a relay, 12 V adapter and 5 V buck; Wi-Fi brings an ESP32; two serial modules bring a board with two UARTs).
+- Dialect intake: 27 Jordanian-Arabic scenarios (15 robots, 12 electronics projects) + 12 unseen inputs pass end to end (`npm run test:agent`), including asking for a missing budget, refusing non-electronics requests and declining harmful devices (jammers, stun guns).
 - Automatic fixes, e.g. swapping a 4×AA pack for 2×18650 when the 5 V regulator would drop out; one fix per round, power first, stopped oscillation.
 - Live Mouser prices and stock, and the live USD→JOD rate.
 - Pin-level wiring drawn two ways (schematic + picture of the real modules), code from the same pin map, the chassis three ways (STL to print, DXF to laser-cut, OpenSCAD to edit), build guide adapted to experience, soldering iron and age.
@@ -82,7 +83,7 @@ orders, pays or contacts anyone.
 - Live prices from Jordanian stores: both sites block automated access, so local prices are labelled estimates with search links. A shop's own price-list import is the next step.
 - Temu, Alibaba, Amazon: no public price API, so links + estimates only.
 - Our first model, `gemini-2.5-flash`, was closed to new users mid-build; fixed with the model fallback list.
-- Specs come from our curated catalog (115 modules), not parsed from datasheets; board sizes and hole patterns follow the makers' drawings where published, typical module sizes otherwise; masses and motor torques are typical values.
+- Specs come from our curated catalog (188 modules), not parsed from datasheets; board sizes and hole patterns follow the makers' drawings where published, typical module sizes otherwise; masses and motor torques are typical values.
 - No database: runs live in memory and a restart clears them. Phase 1 planned Next.js + FastAPI; we built one TypeScript service to ship faster.
 
 ## 6. Monthly cost

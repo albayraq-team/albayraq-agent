@@ -26,7 +26,8 @@ import { layoutSheet } from './cad.ts';
 import { buildWiring, runChecks, type Check, type QuoteItem, type Wiring } from './engine.ts';
 import { wiringGuide, type NumberedWire, type WiringStep } from './wiringview.ts';
 import { DEFAULT_AGENT_STORES, LIVE_STORES, pickOffer, searchPart } from './stores.ts';
-import { understandRequest, type Understanding } from './understand.ts';
+import { PERIPHERALS } from './specs.ts';
+import { ALARM_SENSORS, FUNCTIONS, NOT_ELECTRONICS_AR, NOT_ELECTRONICS_EN, OUTPUT_ROLES, REFUSED_AR, REFUSED_EN, understandRequest, type Understanding } from './understand.ts';
 
 export type RunStatus = 'needs_input' | 'awaiting_approval' | 'approved' | 'rejected';
 
@@ -267,10 +268,14 @@ export async function llmHealth(): Promise<{ configured: boolean; key_kind: stri
     return { configured: true, key_kind: kind, model: LLM_MODEL, ok: false, ms: Date.now() - started, error: (err instanceof Error ? err.message : String(err)).slice(0, 1500), last_error: lastLlmError };
   }
 }
-const EXTRA_ROLE_OPTIONS = ['pump', 'servo', 'camera', 'gripper', 'flame_sensor', 'distance_sensor', 'line_sensor', 'imu', 'telemetry', 'encoders'];
+const EXTRA_ROLE_OPTIONS = [...new Set(['pump', 'servo', 'camera', 'gripper', 'flame_sensor', 'distance_sensor', 'line_sensor', 'imu', 'telemetry', 'encoders', ...FUNCTIONS.map((f) => f.role)])];
 
 interface LlmIntake {
   in_scope: boolean;
+  /** Harmful or illegal device: refuse. */
+  refuse: boolean;
+  portable: boolean;
+  mains: boolean;
   robot_type: RobotType | null;
   budget_jod: number | null;
   extra_roles: string[];
@@ -291,14 +296,17 @@ async function geminiUnderstand(text: string): Promise<LlmIntake | null> {
     const { Type } = await import('@google/genai');
     const types = ROBOT_BLUEPRINTS.map((b) => `${b.value} (${b.label})`);
     const prompt = `You are the intake step of a quoting agent used by electronics shops in Jordan.
-A robotics shop owner (typing a customer's request) or a hobbyist/student/parent typed a robot request, often in Jordanian Arabic. Decide:
-- in_scope: true if the customer wants a robot or a moving/automated electronics project; false for unrelated products (laptops, phones, furniture...).
-- robot_type: the closest archetype from this list, or "custom" for a general two-wheel mobile robot: ${types.join(', ')}.
+A shop owner (typing a customer's request) or a student/hobbyist/parent typed a request, often in Jordanian Arabic. The agent builds ANY electronics project: robots, and also sensing, alarm, IoT, smart-home, access-control, health, farming and measurement projects. Decide:
+- in_scope: true for any robot or electronics/maker project; false only for things that are not an electronics project (buying a laptop or phone, furniture, clothes...).
+- refuse: true only if the device is meant to hurt people or is illegal (signal jammer, stun gun, explosive trigger, card skimmer, hidden spying device). Then the agent declines.
+- robot_type: a robot archetype from the list when the project moves (drives, walks, flies, swims, has an arm); "smart_device" for every project that does not move around (alarms, sensors, meters, locks, smart home, weather stations, IoT); "custom" for a moving robot with no archetype. List: ${types.join(', ')}.
 - budget_jod: the maximum budget in Jordanian dinars (1 USD = 0.709 JOD), or 0 if no budget is stated. Never invent a budget.
-- extra_roles: subsystems the request needs beyond the archetype, chosen only from: ${EXTRA_ROLE_OPTIONS.join(', ')}.
-- bluetooth: true if it must be controlled from a phone.
+- extra_roles: every function part the project needs beyond the archetype, chosen only from: ${EXTRA_ROLE_OPTIONS.join(', ')}. For smart_device list all of them (what it senses, how it tells people, what it switches or moves).
+- bluetooth: true if it must be controlled from a phone over Bluetooth.
+- portable: true if handheld, wearable or battery powered.
+- mains: true if it switches 220 V appliances (lamps, heaters, air conditioners).
 - reasoning: one short English sentence explaining the mapping.
-Examples: "بدي روبوت متبع خط بأقل من 60 دينار" -> line_follower, 60. "بدي سيارة بتتحكم فيها من التلفون، ميزانيتي 40" -> rc_car, 40, bluetooth. "روبوت بيبعد عن الحيطان لمشروع تخرج" -> obstacle_avoider, 0. "robot that waters plants, 70 JD" -> custom, 70, extra_roles [pump].
+Examples: "بدي روبوت متبع خط بأقل من 60 دينار" -> line_follower, 60. "بدي سيارة بتتحكم فيها من التلفون، ميزانيتي 40" -> rc_car, 40, bluetooth. "robot that waters plants, 70 JD" -> custom, 70, [pump]. "بدي مشروع حساس غاز بيطلق انذار" -> smart_device, 0, [gas_sensor, buzzer]. "باب بيفتح ببصمة بـ 40 دينار" -> smart_device, 40, [fingerprint, lock, relay]. "محطة طقس بتبعت على التلفون" -> smart_device, 0, [temp_sensor, wifi, display]. "ري ذكي للحديقة" -> smart_device, 0, [soil_sensor, pump, relay]. "جهاز تشويش على الشبكة" -> refuse.
 Request: """${text.slice(0, 800)}"""`;
     const response = await Promise.race([
       withGemini<{ text?: string }>(key, (ai, model) => ai.models.generateContent({
@@ -313,13 +321,16 @@ Request: """${text.slice(0, 800)}"""`;
             type: Type.OBJECT,
             properties: {
               in_scope: { type: Type.BOOLEAN },
+              refuse: { type: Type.BOOLEAN },
+              portable: { type: Type.BOOLEAN },
+              mains: { type: Type.BOOLEAN },
               robot_type: { type: Type.STRING, enum: ROBOT_BLUEPRINTS.map((b) => b.value) },
               budget_jod: { type: Type.NUMBER },
               extra_roles: { type: Type.ARRAY, items: { type: Type.STRING, enum: EXTRA_ROLE_OPTIONS } },
               bluetooth: { type: Type.BOOLEAN },
               reasoning: { type: Type.STRING },
             },
-            required: ['in_scope', 'robot_type', 'budget_jod', 'extra_roles', 'bluetooth', 'reasoning'],
+            required: ['in_scope', 'refuse', 'robot_type', 'budget_jod', 'extra_roles', 'bluetooth', 'portable', 'mains', 'reasoning'],
           },
         },
       })),
@@ -330,6 +341,9 @@ Request: """${text.slice(0, 800)}"""`;
     const type = String(parsed.robot_type ?? '');
     return {
       in_scope: parsed.in_scope !== false,
+      refuse: parsed.refuse === true,
+      portable: parsed.portable === true,
+      mains: parsed.mains === true,
       robot_type: ROBOT_BLUEPRINTS.some((b) => b.value === type) ? (type as RobotType) : null,
       budget_jod: Number(parsed.budget_jod) > 0 ? Math.round(Number(parsed.budget_jod)) : null,
       extra_roles: Array.isArray(parsed.extra_roles) ? (parsed.extra_roles as string[]).filter((r) => EXTRA_ROLE_OPTIONS.includes(r)) : [],
@@ -401,6 +415,14 @@ async function priceItem(item: QuoteItem, stores: StoreName[]) {
     return { live: 0, errors: [] as string[] };
   }
   const part = catalogPart(item.model);
+  if (part && part.priceJod === 0) {
+    // Built into another part (Wi-Fi on the ESP32): nothing to buy.
+    item.unit_jod = 0;
+    item.price_source = 'estimate';
+    item.offer = null;
+    item.offers = [];
+    return { live: 0, errors: [] as string[] };
+  }
   const result = await searchPart(
     { name: item.name, model: item.model, manufacturer: item.manufacturer, priceJod: part?.priceJod ?? item.unit_jod },
     stores,
@@ -464,8 +486,8 @@ function summarize(run: AgentRun) {
   const fails = run.checks.filter((c) => c.status === 'fail');
   const warns = run.checks.filter((c) => c.status === 'warn');
   const over = run.totals.parts_jod > (run.budget_jod ?? 0);
-  run.summary_ar = `${robotLabel(run.robot_type, 'ar')}: ${run.items.length} قطعة بمجموع ${run.totals.parts_jod.toFixed(2)} دينار من ميزانية ${run.budget_jod} دينار${over ? ' — أعلى من الميزانية' : ''}. ${run.totals.live_priced ? `${run.totals.live_priced} أسعار مباشرة من المتاجر و${run.totals.estimated} تقديرية.` : 'الأسعار تقديرية على مستوى المتاجر المحلية، مع رابط لكل قطعة.'} الفحوصات: ${run.checks.length - fails.length - warns.length} ناجحة، ${warns.length} تنبيه، ${fails.length} فشل. ${run.mode === 'maker' ? 'راجع القائمة واعتمدها قبل ما تنزّل الملفات.' : 'بانتظار موافقة صاحب المحل قبل أي تصدير.'}`;
-  run.summary_en = `${run.robot_label}: ${run.items.length} parts, ${run.totals.parts_jod.toFixed(2)} JD of a ${run.budget_jod} JD budget${over ? ' (over budget)' : ''}. ${run.totals.live_priced ? `${run.totals.live_priced} live prices, ${run.totals.estimated} estimates.` : 'Prices are local-store estimates, with a link for each part.'} Checks: ${run.checks.length - fails.length - warns.length} pass, ${warns.length} warnings, ${fails.length} failures. ${run.mode === 'maker' ? 'Review the list and approve it before downloading the files.' : "Waiting for the owner's approval before any export."}`;
+  run.summary_ar = `${run.robot_type === 'smart_device' && run.robot_label ? run.robot_label : robotLabel(run.robot_type, 'ar')}: ${run.items.length} قطعة بمجموع ${run.totals.parts_jod.toFixed(2)} دينار من ميزانية ${run.budget_jod} دينار${over ? ' — أعلى من الميزانية' : ''}. ${run.totals.live_priced ? `${run.totals.live_priced} أسعار مباشرة من المتاجر و${run.totals.estimated} تقديرية.` : 'الأسعار تقديرية على مستوى المتاجر المحلية، مع رابط لكل قطعة.'} الفحوصات: ${run.checks.length - fails.length - warns.length} ناجحة، ${warns.length} تنبيه، ${fails.length} فشل. ${run.mode === 'maker' ? 'راجع القائمة واعتمدها قبل ما تنزّل الملفات.' : 'بانتظار موافقة صاحب المحل قبل أي تصدير.'}`;
+  run.summary_en = `${run.robot_type === 'smart_device' ? run.robot_name : run.robot_label}: ${run.items.length} parts, ${run.totals.parts_jod.toFixed(2)} JD of a ${run.budget_jod} JD budget${over ? ' (over budget)' : ''}. ${run.totals.live_priced ? `${run.totals.live_priced} live prices, ${run.totals.estimated} estimates.` : 'Prices are local-store estimates, with a link for each part.'} Checks: ${run.checks.length - fails.length - warns.length} pass, ${warns.length} warnings, ${fails.length} failures. ${run.mode === 'maker' ? 'Review the list and approve it before downloading the files.' : "Waiting for the owner's approval before any export."}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -614,6 +636,14 @@ async function fitBudget(run: AgentRun, robotType: RobotType) {
     }
     if (!swapped) break;
   }
+  // The breadboard kit is a convenience: drop it before going over budget.
+  const kit = run.items.find((i) => i.role === 'wiring_kit' && !i.locked);
+  if (run.totals.parts_jod > budget && kit) {
+    run.items = run.items.filter((i) => i !== kit);
+    run.removed.push(kit);
+    swaps.push(`${kit.name} → removed (wire directly or use one you have)`);
+    recomputeTotals(run);
+  }
   const still = run.totals.parts_jod > budget;
   step(run, {
     step: 'fix',
@@ -633,7 +663,7 @@ function designOutputs(run: AgentRun) {
   run.wiring_guide = run.wiring ? wiringGuide(run.wiring) : null;
   run.code = run.robot_type ? generateCode(run.robot_name, run.robot_type, run.items, run.wiring) : null;
   if (run.code && run.wiring) {
-    run.code.toolchain = buildToolchain(run.wiring.family, run.code.libraries, run.code.filename.replace(/\.[^.]+$/, ''));
+    run.code.toolchain = buildToolchain(run.wiring.family, run.code.libraries, run.code.filename.replace(/\.[^.]+$/, ''), run.items.find((i) => i.role === 'controller')?.model);
   }
   if (run.robot_type) {
     const design = designMechanical(run.robot_type, run.items);
@@ -774,6 +804,99 @@ function emptyRun(message: string, stores: StoreName[]): AgentRun {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Electronics projects (smart_device): parts come from the functions asked for.
+// ---------------------------------------------------------------------------
+
+/** A short name for an electronics project, from what it does. */
+export function deviceName(roles: string[]): { en: string; ar: string } {
+  const has = (...r: string[]) => r.some((x) => roles.includes(x));
+  if (has('fingerprint', 'rfid', 'keypad') && has('lock', 'servo')) return { en: 'Smart Door Lock', ar: 'قفل باب ذكي' };
+  if (has('rfid')) return { en: 'RFID Attendance System', ar: 'نظام حضور بالبطاقات' };
+  if (has('fingerprint')) return { en: 'Fingerprint Scanner', ar: 'جهاز بصمة' };
+  if (has('soil_sensor') || (has('pump') && has('relay'))) return { en: 'Smart Irrigation', ar: 'نظام ري ذكي' };
+  if (has('flame_sensor')) return { en: 'Fire Alarm', ar: 'إنذار حريق' };
+  if (has('gas_sensor')) return { en: 'Gas Leak Alarm', ar: 'إنذار تسرب غاز' };
+  if (has('dust_sensor')) return { en: 'Air Quality Monitor', ar: 'جهاز قياس جودة الهوا' };
+  if (has('heart_sensor')) return { en: 'Heart Rate Monitor', ar: 'جهاز قياس النبض' };
+  if (has('load_cell')) return { en: 'Digital Scale', ar: 'ميزان رقمي' };
+  if (has('gps')) return { en: 'GPS Tracker', ar: 'جهاز تتبع GPS' };
+  if (has('temp_sensor') && has('wifi', 'display', 'sd_card')) return { en: 'Weather Station', ar: 'محطة طقس' };
+  if (has('temp_sensor')) return { en: 'Temperature Monitor', ar: 'جهاز قياس الحرارة' };
+  if (has('motion_sensor')) return { en: 'Motion Alarm', ar: 'إنذار حركة' };
+  if (has('water_sensor', 'flow_sensor')) return { en: 'Water Monitor', ar: 'جهاز مراقبة المي' };
+  if (has('ph_sensor', 'tds_sensor')) return { en: 'Water Quality Monitor', ar: 'جهاز جودة المي' };
+  if (has('distance_sensor') && has('buzzer')) return { en: 'Parking Sensor', ar: 'حساس ركن' };
+  if (has('distance_sensor') && has('display')) return { en: 'Visitor Counter', ar: 'عداد زوار' };
+  if (has('relay') && has('wifi')) return { en: 'Smart Home Controller', ar: 'تحكم بالبيت الذكي' };
+  if (has('current_sensor')) return { en: 'Power Meter', ar: 'عداد كهربا' };
+  if (has('led')) return { en: 'Smart Lighting', ar: 'إضاءة ذكية' };
+  return { en: 'Electronics Project', ar: 'مشروع إلكتروني' };
+}
+
+/** Every function part the project needs, plus the parts those parts depend on. */
+function deviceRolesFor(u: Understanding): Array<{ role: string; quantity: number }> {
+  const roles = new Set(u.extra_roles.filter((r) => r !== 'telemetry' && PART_CATALOG[r]?.length));
+  if (u.extras.bluetooth || u.extras.wifi) roles.add('wifi');
+  if (roles.has('lock')) roles.add('relay');
+  if (u.mains && !roles.has('relay')) roles.add('relay');
+  // A hazard sensor with no way to tell anyone is useless: add an alarm.
+  if ([...roles].some((r) => ALARM_SENSORS.includes(r)) && ![...roles].some((r) => OUTPUT_ROLES.includes(r))) {
+    roles.add('buzzer');
+    u.assumptions_ar.push('ما حددت كيف بدك ينبّه، فأضفت جرس إنذار (بازر).');
+    u.assumptions_en.push('No alert was named, so I added an alarm buzzer.');
+  }
+  return [...roles].map((role) => ({ role, quantity: 1 }));
+}
+
+function setPart(run: AgentRun, role: string, model: string, reason: string) {
+  const part = catalogPart(model);
+  if (!part) return;
+  const idx = run.items.findIndex((i) => i.role === role);
+  const qty = idx >= 0 ? run.items[idx].quantity : 1;
+  if (idx >= 0 && run.items[idx].model === model) return;
+  const item = itemFromCatalog(part, role, qty);
+  item.added_by_agent = reason;
+  if (idx >= 0) {
+    if (run.items[idx].owned) return;
+    run.items[idx] = item;
+  } else run.items.push(item);
+}
+
+/** Controller, power and specific modules for an electronics project. */
+function shapeDevice(run: AgentRun, u: Understanding) {
+  const has = (role: string) => run.items.some((i) => i.role === role);
+  // Better defaults where the cheapest part is a false economy.
+  const soil = run.items.find((i) => i.role === 'soil_sensor');
+  if (soil && soil.model === 'SOIL-RES' && !u.preferred_models.includes('SOIL-RES')) setPart(run, 'soil_sensor', 'SOIL-CAP', 'Capacitive probe does not corrode like the resistive one');
+  // GSM: the 4G module runs from 5 V and works where 2G is switched off; the
+  // SIM800L stays only when the budget is tight (with its own-supply warning).
+  const gsm = run.items.find((i) => i.role === 'gsm');
+  const spent = run.items.reduce((sum, i) => sum + i.unit_jod * i.purchase_quantity, 0);
+  if (gsm && gsm.model === 'SIM800L' && (run.budget_jod ?? 0) - spent >= 16) setPart(run, 'gsm', 'A7670', '4G module: 5 V supply and works on current networks');
+  // Modules the wording points to (alcohol → MQ-3, tank → float switch…).
+  for (const model of u.preferred_models) {
+    const part = catalogPart(model);
+    if (part && has(part.role)) setPart(run, part.role, model, 'Matches what the request describes');
+  }
+  // Controller: ESP32 when it talks to a phone or the internet, else the Arduino Uno beginners know.
+  // Two serial modules (GPS + GSM, fingerprint + MP3…) need a board with two hardware UARTs.
+  const serialModules = run.items.filter((i) => PERIPHERALS[i.model]?.iface === 'uart').length;
+  const wantsWireless = has('wifi') || u.extras.bluetooth || serialModules >= 2;
+  if (wantsWireless) setPart(run, 'controller', 'ESP32-DEVKIT', serialModules >= 2 && !has('wifi') ? 'Two serial modules need two hardware UARTs' : 'Wi-Fi and Bluetooth are built in');
+  else if (!has('camera')) setPart(run, 'controller', 'UNO-R3', 'Easiest board to wire and program for this project');
+  // Power: 12 V loads need a 12 V adapter and a 5 V buck; handheld projects get a rechargeable pack.
+  const needs12 = has('lock') || run.items.some((i) => ['NEMA17-A4988', 'PUMP-12V'].includes(i.model));
+  if (needs12) {
+    setPart(run, 'power_supply', 'ADAPTER-12V-2A', 'The 12 V load needs a 12 V supply');
+    if (!has('regulator')) setPart(run, 'regulator', 'LM2596-5V', 'Steps 12 V down to 5 V for the board');
+  } else if (u.portable) {
+    setPart(run, 'power_supply', 'LIION-1S-KIT', 'Handheld project: rechargeable battery');
+  } else {
+    setPart(run, 'power_supply', 'ADAPTER-5V-2A', 'Plugged-in project: 5 V adapter');
+  }
+}
+
 async function execute(run: AgentRun, overrides: { budget_jod?: number | null; robot_type?: RobotType | null; owned_parts?: OwnedPart[] }) {
   run.trace = [];
   run.items = [];
@@ -789,12 +912,17 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
     usedLlm = true;
     // Numbers the rules read from explicit currency/cues win; the LLM fills gaps
     // and decides the archetype when the rules had no specific match.
+    // A specific robot match from the rules wins; a device match from the rules
+    // wins over a generic robot guess; otherwise the LLM decides.
     const rulesSpecific = rules.robot_type && rules.robot_type !== 'custom';
     u.robot_type = rulesSpecific ? rules.robot_type : llm.robot_type ?? rules.robot_type;
     u.budget_jod = rules.budget_jod ?? llm.budget_jod;
     u.extra_roles = [...new Set([...rules.extra_roles, ...llm.extra_roles])];
     u.extras.bluetooth = rules.extras.bluetooth || llm.bluetooth;
-    u.out_of_scope = rules.out_of_scope || !llm.in_scope;
+    u.refused = rules.refused || llm.refuse;
+    u.portable = rules.portable || llm.portable;
+    u.mains = rules.mains || llm.mains;
+    u.out_of_scope = rules.out_of_scope || !llm.in_scope || u.refused;
     if (llm.reasoning) {
       u.assumptions_en = [...u.assumptions_en, `LLM: ${llm.reasoning}`];
     }
@@ -810,11 +938,11 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
     title_en: 'Understand the request',
     title_ar: 'فهم الطلب',
     decided_en: u.robot_type
-      ? `Robot type: ${typeLabel}. Budget: ${u.budget_jod ? `${u.budget_jod} JD` : 'not given'}.${u.extras.bluetooth ? ' Needs phone/Bluetooth control.' : ''}${u.owned_hints.length ? ` Customer already owns: ${u.owned_hints.join(', ')}.` : ''}`
-      : u.out_of_scope ? 'Not a robot request.' : 'Robot type is not clear yet.',
+      ? `${u.robot_type === 'smart_device' ? `Project: electronics project that ${u.extra_roles.map((r) => r.replace(/_/g, ' ')).join(', ')}` : `Robot type: ${typeLabel}`}. Budget: ${u.budget_jod ? `${u.budget_jod} JD` : 'not given'}.${u.extras.bluetooth ? ' Needs phone/Bluetooth control.' : ''}${u.owned_hints.length ? ` Customer already owns: ${u.owned_hints.join(', ')}.` : ''}`
+      : u.out_of_scope ? (u.refused ? 'Harmful or illegal device: declined.' : 'Not an electronics project.') : 'What the project should do is not clear yet.',
     decided_ar: u.robot_type
-      ? `نوع الروبوت: ${robotLabel(u.robot_type, 'ar')}. الميزانية: ${u.budget_jod ? `${u.budget_jod} دينار` : 'مش محددة'}.${u.extras.bluetooth ? ' بدو تحكم من التلفون/بلوتوث.' : ''}${u.owned_hints.length ? ` الزبون عنده: ${u.owned_hints.map((r) => roleLabel(r, 'ar')).join('، ')}.` : ''}`
-      : u.out_of_scope ? 'الطلب مش روبوت.' : 'نوع الروبوت مش واضح لسا.',
+      ? `${u.robot_type === 'smart_device' ? `المشروع: مشروع إلكتروني فيه ${u.extra_roles.map((r) => roleLabel(r, 'ar')).join('، ')}` : `نوع الروبوت: ${robotLabel(u.robot_type, 'ar')}`}. الميزانية: ${u.budget_jod ? `${u.budget_jod} دينار` : 'مش محددة'}.${u.extras.bluetooth ? ' بدو تحكم من التلفون/بلوتوث.' : ''}${u.owned_hints.length ? ` الزبون عنده: ${u.owned_hints.map((r) => roleLabel(r, 'ar')).join('، ')}.` : ''}`
+      : u.out_of_scope ? (u.refused ? 'جهاز مؤذي أو ممنوع: رفضته.' : 'الطلب مش مشروع إلكتروني.') : 'لسا مش واضح شو لازم يعمل المشروع.',
     based_on: `Keywords: ${u.matched_keywords.join(', ') || 'none'}; language: ${u.language}${u.assumptions_en.length ? `; ${u.assumptions_en.join(' ')}` : ''}`,
     tool: usedLlm ? `LLM ${LLM_MODEL} (intake) + Jordanian-Arabic rules` : 'Jordanian-Arabic rules (LLM not configured)',
     output: JSON.stringify({ robot_type: u.robot_type, budget_jod: u.budget_jod, extra_roles: u.extra_roles, extras: u.extras }),
@@ -825,16 +953,16 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
 
   if (u.out_of_scope) {
     run.status = 'needs_input';
-    run.question_ar = 'هاد الطلب مش روبوت. أنا بجهّز عروض أسعار لروبوتات ومشاريع إلكترونية متحركة بس. احكيلي شو الروبوت المطلوب وقديش الميزانية.';
-    run.question_en = 'This request is not a robot. I prepare quotes for robots and moving electronics projects only. Tell me the robot and the budget.';
+    run.question_ar = u.refused ? REFUSED_AR : NOT_ELECTRONICS_AR;
+    run.question_en = u.refused ? REFUSED_EN : NOT_ELECTRONICS_EN;
     run.messages.push({ from: 'agent', text: run.question_ar, text_en: run.question_en, at: new Date().toISOString() });
     step(run, {
       step: 'approval',
-      title_en: 'Out of scope',
-      title_ar: 'الطلب خارج نطاق الوكيل',
-      decided_en: 'Not a robot request, so nothing was searched or priced.',
-      decided_ar: 'الطلب مش روبوت، فما بحثت ولا سعّرت إشي.',
-      based_on: 'Scope rule: robots and moving electronics projects only',
+      title_en: u.refused ? 'Declined' : 'Out of scope',
+      title_ar: u.refused ? 'رفضت الطلب' : 'الطلب خارج نطاق الوكيل',
+      decided_en: u.refused ? 'The device can hurt people or is illegal, so nothing was searched or priced.' : 'Not an electronics project, so nothing was searched or priced.',
+      decided_ar: u.refused ? 'الجهاز ممكن يأذي أو ممنوع قانونياً، فما بحثت ولا سعّرت إشي.' : 'الطلب مش مشروع إلكتروني، فما بحثت ولا سعّرت إشي.',
+      based_on: u.refused ? 'Safety rule: no devices meant to harm people or break the law' : 'Scope rule: robots and electronics projects',
       tool: usedLlm ? `LLM (${LLM_MODEL})` : null,
       output: run.question_en,
     }, Date.now());
@@ -846,10 +974,10 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
     const q = understandRequest(run.request);
     run.question_ar = u.missing.length === 2 ? q.question_ar ?? rules.question_ar : u.missing[0] === 'budget'
       ? 'قديش الميزانية القصوى بالدينار؟ ما رح أبحث عن قطع قبل ما أعرف الميزانية.'
-      : 'شو نوع الروبوت أو شو لازم يعمل بالضبط؟';
+      : 'شو لازم يعمل المشروع بالضبط؟ احكيلي شو بيحس فيه وشو بيعمل (مثلاً: بيحس بالغاز وبيطلق إنذار).';
     run.question_en = u.missing.length === 2 ? q.question_en ?? rules.question_en : u.missing[0] === 'budget'
       ? 'What is the maximum budget in JOD? I will not search for parts until I know it.'
-      : 'What kind of robot is it, or what exactly should it do?';
+      : 'What exactly should the project do? Tell me what it senses and what it does (for example: senses gas and sounds an alarm).';
     run.status = 'needs_input';
     run.messages.push({ from: 'agent', text: run.question_ar ?? '', text_en: run.question_en ?? '', at: new Date().toISOString() });
     step(run, {
@@ -857,8 +985,8 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
       title_en: 'Ask the owner before searching',
       title_ar: `سؤال ${run.mode === 'maker' ? 'صاحب المشروع' : 'صاحب المحل'} قبل البحث`,
       decided_en: `Missing: ${u.missing.join(' and ')}. Stopped and asked instead of guessing.`,
-      decided_ar: `ناقص: ${u.missing.map((m) => (m === 'budget' ? 'الميزانية' : 'نوع الروبوت')).join(' و')}. وقفت وسألت بدل ما أخمّن.`,
-      based_on: 'Rule: never search or quote without a robot type and a budget ceiling',
+      decided_ar: `ناقص: ${u.missing.map((m) => (m === 'budget' ? 'الميزانية' : 'شو بيعمل المشروع')).join(' و')}. وقفت وسألت بدل ما أخمّن.`,
+      based_on: 'Rule: never search or quote without knowing what to build and a budget ceiling',
       tool: null,
       output: run.question_ar ?? '',
     }, Date.now());
@@ -894,7 +1022,14 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
   // Budget against local price levels: a shop quote should be buildable from
   // stock in Jordan, with cheaper imports shown as alternatives.
   const localStores = run.stores.filter((st) => LIVE_STORES.includes(st));
-  const planned = planParts(robotType, budget, tier, owned, localStores.length ? localStores : run.stores, 0);
+  const device = robotType === 'smart_device';
+  const deviceRoles = device ? deviceRolesFor(u) : [];
+  if (device) {
+    u.extra_roles = deviceRoles.map((r) => r.role);
+    run.robot_name = deviceName(u.extra_roles).en;
+    run.robot_label = deviceName(u.extra_roles).ar;
+  }
+  const planned = planParts(robotType, budget, tier, owned, localStores.length ? localStores : run.stores, 0, deviceRoles);
   const blueprint = robotBlueprint(robotType);
   run.subsystems = planned.items.map((i) => ({ role: i.role, quantity: i.quantity, budget_share_jod: round(i.part.priceJod * i.purchaseQuantity, 2) }));
   run.items = planned.items.map((i) => {
@@ -909,8 +1044,9 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
     }
     return item;
   });
+  if (device) shapeDevice(run, u);
   // Phone control on a type that has no radio: add a Bluetooth module.
-  if (u.extras.bluetooth && !run.items.some((i) => i.role === 'telemetry' || i.role === 'radio')) {
+  if (!device && u.extras.bluetooth && !run.items.some((i) => i.role === 'telemetry' || i.role === 'radio')) {
     const hc05 = catalogPart('HC-05');
     if (hc05) {
       const extra = itemFromCatalog(hc05, 'telemetry', 1);
@@ -919,7 +1055,7 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
     }
   }
   // Subsystems the request implies beyond the archetype (pump, pen servo, camera…).
-  for (const role of u.extra_roles) {
+  for (const role of device ? [] : u.extra_roles) {
     if (run.items.some((i) => i.role === role)) continue;
     const pool = PART_CATALOG[role] ?? [];
     const part = pool.slice().sort((a, b) => a.priceJod - b.priceJod)[0];

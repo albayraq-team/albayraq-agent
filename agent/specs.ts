@@ -22,6 +22,7 @@ export const CONTROLLERS: Record<string, ControllerSpec> = {
   'PICO-W': { family: 'pico', logic_v: 3.3, supply: { pin: 'VSYS', min_v: 1.8, max_v: 5.5 }, current_ma: 120, builtin: ['wifi'], adc_channels: 3, label: 'Raspberry Pi Pico W' },
   'F411-BLACK-PILL': { family: 'stm32', logic_v: 3.3, supply: { pin: '5V', min_v: 4.75, max_v: 5.25 }, current_ma: 60, builtin: [], adc_channels: 8, label: 'STM32F411 Black Pill' },
   'PI-5-4GB': { family: 'linux', logic_v: 3.3, supply: { pin: '5V (USB-C)', min_v: 4.9, max_v: 5.25 }, current_ma: 3000, builtin: ['bluetooth', 'wifi'], adc_channels: 0, label: 'Raspberry Pi 5' },
+  'UNO-R3': { family: 'avr', logic_v: 5, supply: { pin: '5V', min_v: 4.75, max_v: 5.25 }, current_ma: 50, builtin: [], adc_channels: 6, label: 'Arduino Uno' },
   'ORIN-NANO-SUPER': { family: 'linux', logic_v: 3.3, supply: { pin: 'DC 19V', min_v: 9, max_v: 20 }, current_ma: 1400, builtin: ['wifi'], adc_channels: 0, label: 'Jetson Orin Nano' },
 };
 
@@ -115,6 +116,9 @@ const a = (n: number, prefix: string) =>
 const d = (n: number, prefix: string) =>
   Array.from({ length: n }, (_, i) => ({ name: `${prefix}${i + 1}`, kind: 'digital_in' as const }));
 const I2C = [{ name: 'SDA', kind: 'i2c' as const }, { name: 'SCL', kind: 'i2c' as const }];
+const MQ: PeripheralSpec = { supply_v: [4.8, 5.2], current_ma: 160, output_logic_v: 5, input_max_v: null, iface: 'analog', signals: [{ name: 'AO', kind: 'analog' }] };
+const HX: PeripheralSpec = { supply_v: [2.7, 5.5], current_ma: 2, output_logic_v: null, input_max_v: null, iface: 'digital', signals: [{ name: 'DT', kind: 'digital_in' }, { name: 'SCK', kind: 'digital_out' }] };
+const relay = (n: number): PeripheralSpec => ({ supply_v: [4.5, 5.5], current_ma: 70 * n, output_logic_v: null, input_max_v: 5.5, iface: 'digital', signals: Array.from({ length: n }, (_, i) => ({ name: `IN${i + 1}`, kind: 'digital_out' as const })) });
 
 export const PERIPHERALS: Record<string, PeripheralSpec> = {
   'HC-SR04': { supply_v: [4.5, 5.5], current_ma: 15, output_logic_v: 5, input_max_v: 5.5, iface: 'digital', signals: [{ name: 'TRIG', kind: 'digital_out' }, { name: 'ECHO', kind: 'digital_in' }] },
@@ -143,6 +147,76 @@ export const PERIPHERALS: Record<string, PeripheralSpec> = {
   'PUMP-5V': { supply_v: [4.5, 6], current_ma: 450, output_logic_v: null, input_max_v: 5.5, iface: 'digital', signals: [{ name: 'MOSFET_IN', kind: 'digital_out' }] },
   'PUMP-12V': { supply_v: [10, 13], current_ma: 0, output_logic_v: null, input_max_v: 5.5, iface: 'digital', signals: [{ name: 'MOSFET_IN', kind: 'digital_out' }] },
   'PCA9685': { supply_v: [2.3, 5.5], current_ma: 10, output_logic_v: null, input_max_v: 5.5, iface: 'i2c', signals: I2C },
+
+  // ---- Electronics-project modules ----
+  // Gas sensors: 5 V heater, analog output swings up to 5 V.
+  'MQ-2': MQ, 'MQ-135': MQ, 'MQ-7': MQ, 'MQ-3': MQ, 'MQ-4': MQ,
+  GP2Y1010: { supply_v: [4.5, 5.5], current_ma: 20, output_logic_v: 5, input_max_v: 5.5, iface: 'analog', signals: [{ name: 'VO', kind: 'analog' }, { name: 'LED', kind: 'digital_out' }] },
+  DHT11: { supply_v: [3.3, 5.5], current_ma: 3, output_logic_v: null, input_max_v: null, iface: 'digital', signals: [{ name: 'DATA', kind: 'digital_in' }] },
+  DHT22: { supply_v: [3.3, 5.5], current_ma: 3, output_logic_v: null, input_max_v: null, iface: 'digital', signals: [{ name: 'DATA', kind: 'digital_in' }] },
+  DS18B20: { supply_v: [3.0, 5.5], current_ma: 2, output_logic_v: null, input_max_v: null, iface: 'digital', signals: [{ name: 'DQ', kind: 'digital_in' }] },
+  BME280: { supply_v: [3.3, 5.5], current_ma: 1, output_logic_v: 3.3, input_max_v: 5.5, iface: 'i2c', signals: I2C },
+  'GUVA-S12SD': { supply_v: [2.7, 5.5], current_ma: 1, output_logic_v: null, input_max_v: null, iface: 'analog', signals: [{ name: 'OUT', kind: 'analog' }] },
+  'LDR-MOD': { supply_v: [3.3, 5.5], current_ma: 2, output_logic_v: null, input_max_v: null, iface: 'analog', signals: [{ name: 'AO', kind: 'analog' }] },
+  BH1750: { supply_v: [3.0, 5.5], current_ma: 1, output_logic_v: 3.3, input_max_v: 5.5, iface: 'i2c', signals: I2C },
+  'HC-SR501': { supply_v: [4.5, 20], current_ma: 1, output_logic_v: 3.3, input_max_v: null, iface: 'digital', signals: [{ name: 'OUT', kind: 'digital_in' }] },
+  'RCWL-0516': { supply_v: [4, 28], current_ma: 3, output_logic_v: 3.3, input_max_v: null, iface: 'digital', signals: [{ name: 'OUT', kind: 'digital_in' }] },
+  TTP223: { supply_v: [2, 5.5], current_ma: 1, output_logic_v: null, input_max_v: null, iface: 'digital', signals: [{ name: 'SIG', kind: 'digital_in' }] },
+  'SW-420': { supply_v: [3.3, 5.5], current_ma: 5, output_logic_v: null, input_max_v: null, iface: 'digital', signals: [{ name: 'DO', kind: 'digital_in' }] },
+  'KY-038': { supply_v: [3.3, 5.5], current_ma: 5, output_logic_v: null, input_max_v: null, iface: 'analog', signals: [{ name: 'AO', kind: 'analog' }] },
+  MAX4466: { supply_v: [2.4, 5.5], current_ma: 1, output_logic_v: null, input_max_v: null, iface: 'analog', signals: [{ name: 'OUT', kind: 'analog' }] },
+  TCS3200: { supply_v: [4.5, 5.5], current_ma: 3, output_logic_v: 5, input_max_v: 5.5, iface: 'digital', signals: [{ name: 'S0', kind: 'digital_out' }, { name: 'S1', kind: 'digital_out' }, { name: 'S2', kind: 'digital_out' }, { name: 'S3', kind: 'digital_out' }, { name: 'OUT', kind: 'digital_in' }] },
+  'SOIL-CAP': { supply_v: [3.3, 5.5], current_ma: 5, output_logic_v: null, input_max_v: null, iface: 'analog', signals: [{ name: 'AOUT', kind: 'analog' }] },
+  'SOIL-RES': { supply_v: [3.3, 5.5], current_ma: 35, output_logic_v: null, input_max_v: null, iface: 'analog', signals: [{ name: 'AO', kind: 'analog' }] },
+  'RAIN-FC37': { supply_v: [3.3, 5.5], current_ma: 15, output_logic_v: null, input_max_v: null, iface: 'analog', signals: [{ name: 'AO', kind: 'analog' }] },
+  'WATER-LEVEL': { supply_v: [3.3, 5.5], current_ma: 20, output_logic_v: null, input_max_v: null, iface: 'analog', signals: [{ name: 'S', kind: 'analog' }] },
+  'FLOAT-SWITCH': { supply_v: [0, 99], current_ma: 0, output_logic_v: null, input_max_v: null, iface: 'digital', signals: [{ name: 'SW', kind: 'digital_in' }] },
+  'YF-S201': { supply_v: [4.5, 18], current_ma: 15, output_logic_v: 5, input_max_v: null, iface: 'digital', signals: [{ name: 'PULSE', kind: 'digital_in' }] },
+  'PH-SENSOR': { supply_v: [4.5, 5.5], current_ma: 10, output_logic_v: 5, input_max_v: null, iface: 'analog', signals: [{ name: 'PO', kind: 'analog' }] },
+  'TDS-SENSOR': { supply_v: [3.3, 5.5], current_ma: 6, output_logic_v: 2.3, input_max_v: null, iface: 'analog', signals: [{ name: 'A', kind: 'analog' }] },
+  MAX30102: { supply_v: [3.3, 5.5], current_ma: 20, output_logic_v: 3.3, input_max_v: 5.5, iface: 'i2c', signals: I2C },
+  'PULSE-SENSOR': { supply_v: [3, 5.5], current_ma: 4, output_logic_v: null, input_max_v: null, iface: 'analog', signals: [{ name: 'SIG', kind: 'analog' }] },
+  'HX711-5KG': HX, 'HX711-200KG': HX,
+  'ACS712-20A': { supply_v: [4.5, 5.5], current_ma: 10, output_logic_v: 5, input_max_v: null, iface: 'analog', signals: [{ name: 'OUT', kind: 'analog' }] },
+  INA219: { supply_v: [3, 5.5], current_ma: 1, output_logic_v: 3.3, input_max_v: 5.5, iface: 'i2c', signals: I2C },
+  'JSN-SR04T': { supply_v: [4.5, 5.5], current_ma: 30, output_logic_v: 5, input_max_v: 5.5, iface: 'digital', signals: [{ name: 'TRIG', kind: 'digital_out' }, { name: 'ECHO', kind: 'digital_in' }] },
+  AS608: { supply_v: [3.3, 6], current_ma: 60, output_logic_v: 3.3, input_max_v: 3.3, iface: 'uart', signals: [{ name: 'TX', kind: 'uart_rx' }, { name: 'RX', kind: 'uart_tx' }] },
+  RC522: { supply_v: [3.3, 3.3], current_ma: 26, output_logic_v: 3.3, input_max_v: 3.6, iface: 'spi', signals: [{ name: 'SDA(SS)', kind: 'digital_out' }, { name: 'RST', kind: 'digital_out' }] },
+  'KEYPAD-4X4': { supply_v: [0, 99], current_ma: 0, output_logic_v: null, input_max_v: null, iface: 'digital', signals: [...['R1', 'R2', 'R3', 'R4'].map((name) => ({ name, kind: 'digital_out' as const })), ...['C1', 'C2', 'C3', 'C4'].map((name) => ({ name, kind: 'digital_in' as const }))] },
+  'BUTTONS-4': { supply_v: [0, 99], current_ma: 0, output_logic_v: null, input_max_v: null, iface: 'digital', signals: d(4, 'BTN') },
+  JOYSTICK: { supply_v: [3.3, 5.5], current_ma: 1, output_logic_v: null, input_max_v: null, iface: 'analog', signals: [{ name: 'VRX', kind: 'analog' }, { name: 'VRY', kind: 'analog' }, { name: 'SW', kind: 'digital_in' }] },
+  'IR-KIT': { supply_v: [2.7, 5.5], current_ma: 1, output_logic_v: null, input_max_v: null, iface: 'digital', signals: [{ name: 'OUT', kind: 'digital_in' }] },
+  'KY-040': { supply_v: [3.3, 5.5], current_ma: 1, output_logic_v: null, input_max_v: null, iface: 'digital', signals: [{ name: 'CLK', kind: 'digital_in' }, { name: 'DT', kind: 'digital_in' }, { name: 'SW', kind: 'digital_in' }] },
+  'OLED-096': { supply_v: [3.3, 5.5], current_ma: 20, output_logic_v: 3.3, input_max_v: 5.5, iface: 'i2c', signals: I2C },
+  'LCD1602-I2C': { supply_v: [4.5, 5.5], current_ma: 30, output_logic_v: 5, input_max_v: 5.5, iface: 'i2c', signals: I2C },
+  'LCD2004-I2C': { supply_v: [4.5, 5.5], current_ma: 40, output_logic_v: 5, input_max_v: 5.5, iface: 'i2c', signals: I2C },
+  TM1637: { supply_v: [3.3, 5.5], current_ma: 30, output_logic_v: null, input_max_v: null, iface: 'digital', signals: [{ name: 'CLK', kind: 'digital_out' }, { name: 'DIO', kind: 'digital_out' }] },
+  'TFT-28': { supply_v: [3.3, 5.5], current_ma: 90, output_logic_v: 3.3, input_max_v: 3.6, iface: 'spi', signals: [{ name: 'CS', kind: 'digital_out' }, { name: 'DC', kind: 'digital_out' }, { name: 'RST', kind: 'digital_out' }] },
+  'BUZZER-ACTIVE': { supply_v: [3.3, 5.5], current_ma: 30, output_logic_v: null, input_max_v: null, iface: 'digital', signals: [{ name: 'I/O', kind: 'digital_out' }] },
+  'BUZZER-PASSIVE': { supply_v: [3.3, 5.5], current_ma: 30, output_logic_v: null, input_max_v: null, iface: 'pwm', signals: [{ name: 'I/O', kind: 'pwm' }] },
+  DFPLAYER: { supply_v: [3.2, 5], current_ma: 200, output_logic_v: 3.3, input_max_v: 3.3, iface: 'uart', signals: [{ name: 'TX', kind: 'uart_rx' }, { name: 'RX', kind: 'uart_tx' }] },
+  'RGB-LED': { supply_v: [0, 99], current_ma: 60, output_logic_v: null, input_max_v: null, iface: 'pwm', signals: [{ name: 'R', kind: 'pwm' }, { name: 'G', kind: 'pwm' }, { name: 'B', kind: 'pwm' }] },
+  'WS2812B-1M': { supply_v: [4.5, 5.5], current_ma: 1200, output_logic_v: null, input_max_v: 5.5, iface: 'digital', signals: [{ name: 'DIN', kind: 'digital_out' }] },
+  MAX7219: { supply_v: [4.5, 5.5], current_ma: 150, output_logic_v: null, input_max_v: 5.5, iface: 'digital', signals: [{ name: 'DIN', kind: 'digital_out' }, { name: 'CS', kind: 'digital_out' }, { name: 'CLK', kind: 'digital_out' }] },
+  'RELAY-1CH': relay(1), 'RELAY-2CH': relay(2), 'RELAY-4CH': relay(4),
+  'STEPPER-28BYJ': { supply_v: [4.5, 5.5], current_ma: 240, output_logic_v: null, input_max_v: 5.5, iface: 'digital', signals: ['IN1', 'IN2', 'IN3', 'IN4'].map((name) => ({ name, kind: 'digital_out' as const })) },
+  'NEMA17-A4988': { supply_v: [3, 5.5], current_ma: 10, output_logic_v: null, input_max_v: 5.5, iface: 'digital', signals: [{ name: 'STEP', kind: 'digital_out' }, { name: 'DIR', kind: 'digital_out' }] },
+  'FAN-5V': { supply_v: [4.5, 5.5], current_ma: 150, output_logic_v: null, input_max_v: 5.5, iface: 'digital', signals: [{ name: 'MOSFET_IN', kind: 'digital_out' }] },
+  'VIBRO-COIN': { supply_v: [2.5, 3.5], current_ma: 80, output_logic_v: null, input_max_v: 5.5, iface: 'digital', signals: [{ name: 'TRANSISTOR_IN', kind: 'digital_out' }] },
+  'NEO-6M': { supply_v: [3.3, 5], current_ma: 45, output_logic_v: 3.3, input_max_v: 3.6, iface: 'uart', signals: [{ name: 'TX', kind: 'uart_rx' }, { name: 'RX', kind: 'uart_tx' }] },
+  'NEO-M8N': { supply_v: [3.3, 5], current_ma: 50, output_logic_v: 3.3, input_max_v: 3.6, iface: 'uart', signals: [{ name: 'TX', kind: 'uart_rx' }, { name: 'RX', kind: 'uart_tx' }] },
+  SIM800L: { supply_v: [3.4, 4.4], current_ma: 500, output_logic_v: 2.8, input_max_v: 2.8, iface: 'uart', signals: [{ name: 'TXD', kind: 'uart_rx' }, { name: 'RXD', kind: 'uart_tx' }] },
+  A7670: { supply_v: [4.5, 5.5], current_ma: 600, output_logic_v: 3.3, input_max_v: 3.3, iface: 'uart', signals: [{ name: 'TXD', kind: 'uart_rx' }, { name: 'RXD', kind: 'uart_tx' }] },
+  DS3231: { supply_v: [3.3, 5.5], current_ma: 1, output_logic_v: 3.3, input_max_v: 5.5, iface: 'i2c', signals: I2C },
+  'SD-MODULE': { supply_v: [4.5, 5.5], current_ma: 80, output_logic_v: 3.3, input_max_v: 5.5, iface: 'spi', signals: [{ name: 'CS', kind: 'digital_out' }] },
+  'WIFI-BUILTIN': { supply_v: [0, 99], current_ma: 0, output_logic_v: null, input_max_v: null, iface: 'none', signals: [], requires: 'esp32' },
+};
+
+/** Mains adapters and portable packs for projects that stay plugged in or are handheld. */
+export const POWER_SUPPLIES: Record<string, { out_v: number; max_a: number; label: string }> = {
+  'ADAPTER-5V-2A': { out_v: 5, max_a: 2, label: '5 V 2 A adapter' },
+  'ADAPTER-12V-2A': { out_v: 12, max_a: 2, label: '12 V 2 A adapter' },
+  'LIION-1S-KIT': { out_v: 5, max_a: 1, label: '18650 + 5 V boost' },
 };
 
 export interface ServoSpec {
@@ -165,6 +239,10 @@ export interface PinPools {
   analog: string[];
   i2c: { sda: string; scl: string } | null;
   uart: { rx: string; tx: string; hardware: boolean } | null;
+  /** A second hardware UART, when the board has a free one. */
+  uart2?: { rx: string; tx: string } | null;
+  /** Hardware SPI bus pins (shared by every SPI module). */
+  spi?: { mosi: string; miso: string; sck: string } | null;
 }
 
 /** Usable pins per controller family, in the order the allocator hands them out. */
@@ -177,6 +255,7 @@ export function pinPools(family: ControllerFamily): PinPools {
         analog: ['A0', 'A1', 'A2', 'A3', 'A6', 'A7'],
         i2c: { sda: 'A4', scl: 'A5' },
         uart: { rx: 'D2', tx: 'D3', hardware: false },
+        spi: { mosi: 'D11', miso: 'D12', sck: 'D13' },
       };
     case 'esp32':
       return {
@@ -185,6 +264,8 @@ export function pinPools(family: ControllerFamily): PinPools {
         analog: ['GPIO36', 'GPIO39', 'GPIO34', 'GPIO35', 'GPIO32', 'GPIO33'],
         i2c: { sda: 'GPIO21', scl: 'GPIO22' },
         uart: { rx: 'GPIO16', tx: 'GPIO17', hardware: true },
+        spi: { mosi: 'GPIO23', miso: 'GPIO19', sck: 'GPIO18' },
+        uart2: { rx: 'GPIO34', tx: 'GPIO33' }, // UART1 remapped; GPIO34 is input-only, fine for RX
       };
     case 'pico':
       return {
@@ -193,6 +274,8 @@ export function pinPools(family: ControllerFamily): PinPools {
         analog: ['GP26', 'GP27', 'GP28'],
         i2c: { sda: 'GP8', scl: 'GP9' },
         uart: { rx: 'GP5', tx: 'GP4', hardware: true },
+        spi: { mosi: 'GP19', miso: 'GP16', sck: 'GP18' },
+        uart2: { rx: 'GP1', tx: 'GP0' },
       };
     case 'stm32':
       return {
@@ -201,6 +284,8 @@ export function pinPools(family: ControllerFamily): PinPools {
         analog: ['PA0', 'PA1', 'PA4', 'PA5', 'PA6', 'PA7'],
         i2c: { sda: 'PB7', scl: 'PB6' },
         uart: { rx: 'PA3', tx: 'PA2', hardware: true },
+        spi: { mosi: 'PA7', miso: 'PA6', sck: 'PA5' },
+        uart2: { rx: 'PA10', tx: 'PA9' },
       };
     case 'fc':
       return { pwm: ['M1', 'M2', 'M3', 'M4'], digital: [], analog: [], i2c: null, uart: { rx: 'RX2', tx: 'TX2', hardware: true } };
@@ -211,6 +296,7 @@ export function pinPools(family: ControllerFamily): PinPools {
         analog: [],
         i2c: { sda: 'GPIO2', scl: 'GPIO3' },
         uart: { rx: 'GPIO15', tx: 'GPIO14', hardware: true },
+        spi: { mosi: 'GPIO10', miso: 'GPIO9', sck: 'GPIO11' },
       };
   }
 }

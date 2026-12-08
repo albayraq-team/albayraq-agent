@@ -162,6 +162,15 @@ export const ROLE_BUDGET_WEIGHTS: Record<string, number> = {
   frame_kit: 1.4,
   prop: 0.6,
   props: 0.6,
+  wiring_kit: 0.4,
+  power_supply: 0.6,
+  wifi: 0.1,
+  buzzer: 0.3,
+  button: 0.3,
+  relay: 0.6,
+  fingerprint: 1.4,
+  gsm: 1.3,
+  gps: 1.2,
 };
 
 export function roleWeight(role: string): number {
@@ -274,6 +283,7 @@ export function planParts(
   ownedParts: OwnedPart[],
   shops: StoreName[],
   reservedJod = 0,
+  extraRoles: Array<{ role: string; quantity: number }> = [],
 ): { items: PartPlanItem[]; purchaseJod: number; ownedValueJod: number; purchasedJod: number } {
   const blueprint = robotBlueprint(robotType);
   const desired = partTierForBudget(budgetTier);
@@ -281,7 +291,8 @@ export function planParts(
   // inside the user's ceiling instead of silently overshooting.
   const spare = Math.max(2, budgetJod * 0.03);
   const partsBudget = Math.max(12, budgetJod - reservedJod - spare);
-  const roles = blueprint.roles;
+  // Function roles from the request (electronics projects) join the blueprint's own.
+  const roles = [...blueprint.roles, ...extraRoles.filter((r) => !blueprint.roles.some((b) => b.role === r.role) && PART_CATALOG[r.role]?.length)];
 
   // Allocate the parts budget by how much each role matters to this robot type.
   // Drive, weapons, armor, and controllers get a larger share than passive wiring.

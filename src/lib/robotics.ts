@@ -588,6 +588,24 @@ export const ROBOT_BLUEPRINTS: RobotBlueprint[] = [
     features: ['Biped balance loop', 'Gesture library', '16-channel servo control'],
   },
   {
+    value: 'smart_device',
+    label: 'Electronics Project',
+    shortLabel: 'Electronics project',
+    blurb: 'A sensing, alarm, IoT, access or home-automation project built from the functions you describe.',
+    purpose: 'Any electronics project that does not drive around: alarms, meters, smart home, health, farming.',
+    difficulty: 'beginner',
+    driveType: 'none',
+    minBudgetJod: 10,
+    tags: ['sensors', 'IoT', 'home automation'],
+    dimensions: { length_mm: 120, width_mm: 80, height_mm: 45 },
+    roles: [
+      { role: 'controller', quantity: 1 },
+      { role: 'power_supply', quantity: 1 },
+      { role: 'wiring_kit', quantity: 1 },
+    ],
+    features: ['Built from the functions in the request', 'Wiring and code from one pin map', 'Printable enclosure'],
+  },
+  {
     value: 'custom',
     label: 'Custom Prototype',
     shortLabel: 'Custom',
@@ -648,6 +666,13 @@ export const ROBOT_ROLE_LABELS: Record<string, string> = {
   gripper: 'Gripper',
   cargo: 'Cargo bay',
   telemetry: 'Telemetry link',
+  gas_sensor: 'Gas sensor', dust_sensor: 'Dust sensor', temp_sensor: 'Temperature sensor', uv_sensor: 'UV sensor', light_sensor: 'Light sensor',
+  motion_sensor: 'Motion sensor', touch_sensor: 'Touch sensor', vibration_sensor: 'Vibration sensor', sound_sensor: 'Sound sensor', color_sensor: 'Colour sensor',
+  soil_sensor: 'Soil moisture sensor', water_sensor: 'Water sensor', flow_sensor: 'Flow sensor', ph_sensor: 'pH sensor', tds_sensor: 'Water quality (TDS) sensor',
+  heart_sensor: 'Heart-rate sensor', load_cell: 'Load cell', current_sensor: 'Current sensor', fingerprint: 'Fingerprint sensor', rfid: 'RFID reader',
+  keypad: 'Keypad', button: 'Buttons', joystick: 'Joystick', ir_remote: 'IR remote', rotary_encoder: 'Rotary knob', display: 'Display', buzzer: 'Buzzer',
+  audio: 'Audio player', led: 'Lights', relay: 'Relay', lock: 'Electric lock', stepper: 'Stepper motor', fan: 'Fan', vibration: 'Vibration motor',
+  gps: 'GPS', gsm: 'GSM / SMS module', rtc: 'Real-time clock', sd_card: 'SD card', wifi: 'Wi-Fi', power_supply: 'Power supply', wiring_kit: 'Breadboard & wires',
 };
 
 const PART_ROWS: CatalogPart[] = [
@@ -781,6 +806,105 @@ const PART_ROWS: CatalogPart[] = [
   p('kicker', 'actuator', 'Flywheel Kicker', 'Generic', 'KICK-FLYWHEEL', 26.0, 'performance', { motor: 'brushless', energy: 'adjustable' }, 'Stronger, adjustable kick for competition soccer.', 'Guard the flywheel and add a spin-down timeout.'),
   p('dribbler', 'actuator', '5 V Roller Dribbler', 'Generic', 'DRIB-5V', 11.0, 'entry', { motor: 'brushed', roller: 'silicone' }, 'Keeps the ball close while driving.', 'Clean the roller to maintain grip.'),
   p('dribbler', 'actuator', 'Brushless Dribbler', 'Generic', 'DRIB-BL', 25.0, 'performance', { motor: 'brushless', roller: 'silicone' }, 'High-speed ball control for competition soccer.', 'Tune roller speed with the kicker timing.'),
+
+  // ---------------------------------------------------------------------------
+  // Electronics projects beyond robots: sensing, display, alarms, access,
+  // IoT, home automation, health and measurement. Prices are typical local
+  // (Jordan) shop prices for the common module versions.
+  // ---------------------------------------------------------------------------
+  p('controller', 'controller', 'Arduino Uno R3 (compatible)', 'Arduino', 'UNO-R3', 7.5, 'entry', { logic: '5 V', io: '20 pins', clock: '16 MHz' }, 'The classic beginner board: easy to wire with jumper leads and shields.', 'Powered over USB or a 7–12 V barrel jack.'),
+
+  // Gas and air
+  p('gas_sensor', 'sensor', 'MQ-2 Gas & Smoke Sensor', 'Winsen', 'MQ-2', 1.8, 'entry', { detects: 'LPG, propane, smoke, H₂', output: 'analog + digital', heater: '5 V / 150 mA' }, 'Standard sensor for kitchen gas leaks and smoke alarms.', 'Let it warm up 2–3 minutes (24 h burn-in for best accuracy); output is 0–5 V.'),
+  p('gas_sensor', 'sensor', 'MQ-135 Air Quality Sensor', 'Winsen', 'MQ-135', 2.6, 'entry', { detects: 'CO₂ trend, NH₃, benzene, smoke', output: 'analog + digital' }, 'Air-quality and ventilation projects.', 'Gives a relative reading, not a calibrated CO₂ ppm.'),
+  p('gas_sensor', 'sensor', 'MQ-7 Carbon Monoxide Sensor', 'Winsen', 'MQ-7', 2.6, 'entry', { detects: 'CO', output: 'analog + digital' }, 'Carbon-monoxide alarm for heaters and garages.', 'Datasheet heater cycle is 5 V / 1.4 V; a steady 5 V works for a demo.'),
+  p('gas_sensor', 'sensor', 'MQ-3 Alcohol Sensor', 'Winsen', 'MQ-3', 2.2, 'entry', { detects: 'alcohol vapour', output: 'analog + digital' }, 'Breath-alcohol demo projects.', 'Not a certified breathalyser.'),
+  p('gas_sensor', 'sensor', 'MQ-4 Methane Sensor', 'Winsen', 'MQ-4', 2.4, 'entry', { detects: 'methane, natural gas', output: 'analog + digital' }, 'Natural-gas leak detection.', 'Mount high: methane rises.'),
+  p('dust_sensor', 'sensor', 'Sharp GP2Y1010 Dust Sensor', 'Sharp', 'GP2Y1010', 6.5, 'balanced', { detects: 'PM2.5 / dust', output: 'analog' }, 'Dust and smoke particles for air monitors.', 'Needs a 150 Ω resistor and 220 µF capacitor on the LED supply.'),
+
+  // Climate
+  p('temp_sensor', 'sensor', 'DHT11 Temperature & Humidity', 'Aosong', 'DHT11', 1.8, 'entry', { range: '0–50 °C, 20–90 %RH', accuracy: '±2 °C' }, 'Cheapest room temperature and humidity reading.', 'Read at most once per second.'),
+  p('temp_sensor', 'sensor', 'DHT22 Temperature & Humidity', 'Aosong', 'DHT22', 5.5, 'balanced', { range: '−40–80 °C, 0–100 %RH', accuracy: '±0.5 °C' }, 'More accurate climate sensor for weather stations and incubators.', 'Read at most every 2 seconds.'),
+  p('temp_sensor', 'sensor', 'DS18B20 Waterproof Probe', 'Maxim', 'DS18B20', 2.6, 'entry', { range: '−55–125 °C', accuracy: '±0.5 °C', bus: '1-Wire' }, 'Waterproof probe for liquids, aquariums and soil.', 'Needs a 4.7 kΩ pull-up from DATA to VCC.'),
+  p('temp_sensor', 'sensor', 'BME280 Temp / Humidity / Pressure', 'Bosch', 'BME280', 6.8, 'performance', { range: '−40–85 °C', pressure: '300–1100 hPa', bus: 'I²C' }, 'Weather-station grade sensor with barometric pressure.', 'Check the module is BME280 (not BMP280, which has no humidity).'),
+  p('uv_sensor', 'sensor', 'GUVA-S12SD UV Sensor', 'Genicom', 'GUVA-S12SD', 3.0, 'entry', { range: '240–370 nm', output: 'analog' }, 'UV index for weather stations.', 'Place in direct sunlight behind clear (UV-transparent) cover.'),
+  p('light_sensor', 'sensor', 'LDR Light Sensor Module', 'Generic', 'LDR-MOD', 0.8, 'entry', { output: 'analog + digital' }, 'Day/night detection for automatic lights.', 'Reading is relative; set the threshold on site.'),
+  p('light_sensor', 'sensor', 'BH1750 Light Sensor (lux)', 'ROHM', 'BH1750', 2.5, 'balanced', { range: '1–65535 lx', bus: 'I²C' }, 'Calibrated light level in lux.', 'Address 0x23 (ADDR low).'),
+
+  // Presence, motion, touch
+  p('motion_sensor', 'sensor', 'HC-SR501 PIR Motion Sensor', 'Generic', 'HC-SR501', 2.0, 'entry', { range: '3–7 m', angle: '110°', output: '3.3 V digital' }, 'Detects people moving for alarms and automatic lights.', 'Wait 60 s after power-up; adjust delay and sensitivity pots.'),
+  p('motion_sensor', 'sensor', 'RCWL-0516 Microwave Radar', 'Generic', 'RCWL-0516', 1.6, 'entry', { range: '5–7 m', output: '3.3 V digital' }, 'Sees motion through plastic enclosures.', 'Also sees through thin walls; keep it away from fans.'),
+  p('touch_sensor', 'sensor', 'TTP223 Touch Button', 'Generic', 'TTP223', 0.6, 'entry', { output: 'digital' }, 'Touch button that works through thin plastic.', 'Works on 2–5.5 V.'),
+  p('vibration_sensor', 'sensor', 'SW-420 Vibration Sensor', 'Generic', 'SW-420', 0.9, 'entry', { output: 'digital' }, 'Knock and tamper detection.', 'Adjust the sensitivity pot.'),
+  p('sound_sensor', 'sensor', 'KY-038 Sound Sensor', 'Generic', 'KY-038', 1.2, 'entry', { output: 'analog + digital' }, 'Clap switches and noise alarms.', 'Detects loudness, not speech.'),
+  p('sound_sensor', 'sensor', 'MAX4466 Microphone Amplifier', 'Maxim', 'MAX4466', 4.0, 'balanced', { output: 'analog', gain: 'adjustable' }, 'Cleaner audio level for sound meters.', 'Power from 3.3 V for the quietest output.'),
+  p('color_sensor', 'sensor', 'TCS3200 Colour Sensor', 'ams', 'TCS3200', 5.0, 'balanced', { output: 'frequency' }, 'Colour sorting machines.', 'Shield it from ambient light.'),
+
+  // Water, soil, flow
+  p('soil_sensor', 'sensor', 'Capacitive Soil Moisture v1.2', 'Generic', 'SOIL-CAP', 2.0, 'entry', { output: 'analog', type: 'capacitive' }, 'Corrosion-free soil moisture for smart irrigation.', 'Calibrate dry (air) and wet (water) readings.'),
+  p('soil_sensor', 'sensor', 'Resistive Soil Moisture (YL-69)', 'Generic', 'SOIL-RES', 1.0, 'entry', { output: 'analog + digital', type: 'resistive' }, 'Cheapest soil moisture reading.', 'Corrodes in weeks; power it only while reading.'),
+  p('water_sensor', 'sensor', 'Rain Sensor Board (FC-37)', 'Generic', 'RAIN-FC37', 1.2, 'entry', { output: 'analog + digital' }, 'Detects rain for automatic covers and windows.', 'Dry the board between readings.'),
+  p('water_sensor', 'sensor', 'Water Level Sensor', 'Generic', 'WATER-LEVEL', 1.0, 'entry', { output: 'analog', depth: '0–40 mm' }, 'Detects water level in a small tank or leak.', 'Corrodes when powered continuously.'),
+  p('water_sensor', 'sensor', 'Float Level Switch', 'Generic', 'FLOAT-SWITCH', 2.0, 'entry', { output: 'contact' }, 'Reliable full/empty switch for tanks.', 'Use INPUT_PULLUP; one wire to GND.'),
+  p('flow_sensor', 'sensor', 'YF-S201 Water Flow Sensor', 'Generic', 'YF-S201', 5.5, 'balanced', { range: '1–30 L/min', output: 'pulses' }, 'Measures water use and pump flow.', 'About 450 pulses per litre; calibrate with a jug.'),
+  p('ph_sensor', 'sensor', 'Analog pH Sensor Kit', 'DFRobot', 'PH-SENSOR', 18.0, 'performance', { range: 'pH 0–14', output: 'analog' }, 'pH for hydroponics and aquariums.', 'Calibrate with pH 4 and 7 buffers; keep the probe wet.'),
+  p('tds_sensor', 'sensor', 'TDS Water Quality Sensor', 'DFRobot', 'TDS-SENSOR', 8.0, 'balanced', { range: '0–1000 ppm', output: 'analog' }, 'Drinking-water and hydroponics quality.', 'Compensate for temperature (add a DS18B20).'),
+
+  // Health and measurement
+  p('heart_sensor', 'sensor', 'MAX30102 Heart Rate & SpO₂', 'Maxim', 'MAX30102', 4.5, 'balanced', { measures: 'pulse, SpO₂', bus: 'I²C' }, 'Pulse and oxygen readings for health projects.', 'Educational only, not a medical device.'),
+  p('heart_sensor', 'sensor', 'Pulse Sensor (analog)', 'World Famous Electronics', 'PULSE-SENSOR', 3.0, 'entry', { measures: 'pulse', output: 'analog' }, 'Simple heartbeat signal for beginners.', 'Hold the finger still.'),
+  p('load_cell', 'sensor', 'HX711 + 5 kg Load Cell', 'Avia', 'HX711-5KG', 4.5, 'entry', { range: '0–5 kg', output: '24-bit ADC' }, 'Kitchen scales and weight-based dispensers.', 'Calibrate with a known weight.'),
+  p('load_cell', 'sensor', 'HX711 + 4× 50 kg Body Scale Cells', 'Avia', 'HX711-200KG', 9.0, 'balanced', { range: '0–200 kg', output: '24-bit ADC' }, 'Body or luggage scales.', 'Wire the four half-bridges as a full Wheatstone bridge.'),
+  p('current_sensor', 'sensor', 'ACS712 20 A Current Sensor', 'Allegro', 'ACS712-20A', 2.6, 'entry', { range: '±20 A', output: 'analog' }, 'Measures current drawn by a load.', 'Only for low-voltage DC; do not use on mains without an isolated module.'),
+  p('current_sensor', 'sensor', 'INA219 Current & Voltage Monitor', 'Texas Instruments', 'INA219', 3.8, 'balanced', { range: '±3.2 A, 26 V', bus: 'I²C' }, 'Battery and solar power monitoring.', 'Shunt in the high side of the load.'),
+  p('distance_sensor', 'sensor', 'JSN-SR04T Waterproof Ultrasonic', 'Generic', 'JSN-SR04T', 7.0, 'balanced', { range: '25–450 cm', voltage: '5 V' }, 'Waterproof distance for tank levels and parking sensors.', 'Minimum range is 25 cm.'),
+
+  // Identity and input
+  p('fingerprint', 'sensor', 'AS608 Fingerprint Sensor', 'Synochip', 'AS608', 18.0, 'balanced', { templates: '162', interface: 'UART' }, 'Fingerprint door locks and attendance systems.', 'Enrol fingers with the Adafruit example first.'),
+  p('rfid', 'sensor', 'RC522 RFID Reader + Cards', 'NXP', 'RC522', 3.5, 'entry', { frequency: '13.56 MHz', interface: 'SPI' }, 'Card-based door locks and attendance.', 'Power from 3.3 V only.'),
+  p('keypad', 'input', '4×4 Membrane Keypad', 'Generic', 'KEYPAD-4X4', 1.5, 'entry', { keys: '16' }, 'PIN codes for locks and safes.', 'Uses 8 pins.'),
+  p('button', 'input', 'Push Buttons (pack of 4)', 'Generic', 'BUTTONS-4', 0.6, 'entry', { count: '4' }, 'Simple user input.', 'Wire to GND and use INPUT_PULLUP.'),
+  p('joystick', 'input', 'KY-023 Joystick Module', 'Generic', 'JOYSTICK', 1.5, 'entry', { axes: '2 + button' }, 'Two-axis control for games and pan-tilt.', 'Centre reads about half scale.'),
+  p('ir_remote', 'input', 'IR Receiver + Remote Kit', 'Generic', 'IR-KIT', 1.5, 'entry', { frequency: '38 kHz' }, 'Control a project from a TV-style remote.', 'Read codes once with the IRremote example.'),
+  p('rotary_encoder', 'input', 'KY-040 Rotary Encoder', 'Generic', 'KY-040', 1.2, 'entry', { detents: '20' }, 'Menu knob for settings.', 'Debounce in software.'),
+
+  // Displays and light
+  p('display', 'output', '0.96" OLED Display (I²C)', 'Generic', 'OLED-096', 4.5, 'entry', { resolution: '128×64', bus: 'I²C' }, 'Sharp small screen for readings and menus.', 'Address 0x3C on most modules.'),
+  p('display', 'output', '16×2 LCD with I²C Backpack', 'Generic', 'LCD1602-I2C', 4.0, 'entry', { size: '16×2', bus: 'I²C' }, 'Large readable text for meters and menus.', 'Adjust the contrast pot if the screen looks blank.'),
+  p('display', 'output', '20×4 LCD with I²C Backpack', 'Generic', 'LCD2004-I2C', 7.5, 'balanced', { size: '20×4', bus: 'I²C' }, 'More lines for dashboards.', 'Address 0x27 or 0x3F.'),
+  p('display', 'output', 'TM1637 4-Digit Display', 'Generic', 'TM1637', 2.0, 'entry', { digits: '4' }, 'Clocks, counters and timers.', 'Two wires: CLK and DIO.'),
+  p('display', 'output', '2.8" TFT Touch Display (ILI9341)', 'Generic', 'TFT-28', 14.0, 'performance', { resolution: '320×240', bus: 'SPI' }, 'Colour screen for graphs and touch menus.', '3.3 V logic.'),
+  p('buzzer', 'output', 'Active Buzzer Module', 'Generic', 'BUZZER-ACTIVE', 0.7, 'entry', { sound: 'fixed tone' }, 'Loud alarm beep with one pin.', 'Just switch the pin HIGH.'),
+  p('buzzer', 'output', 'Passive Buzzer Module', 'Generic', 'BUZZER-PASSIVE', 0.7, 'entry', { sound: 'any tone' }, 'Melodies and different alarm tones.', 'Drive with tone().'),
+  p('audio', 'output', 'DFPlayer Mini + 3 W Speaker', 'DFRobot', 'DFPLAYER', 4.8, 'balanced', { storage: 'micro SD', power: '3 W' }, 'Voice messages and recorded alarms.', 'Add a 1 kΩ resistor in the RX line.'),
+  p('led', 'output', 'RGB LED Module', 'Generic', 'RGB-LED', 0.8, 'entry', { colours: 'RGB' }, 'Status light in any colour.', 'Three PWM pins.'),
+  p('led', 'output', 'WS2812B LED Strip (1 m, 60 LEDs)', 'Worldsemi', 'WS2812B-1M', 8.0, 'balanced', { leds: '60', voltage: '5 V' }, 'Addressable lighting effects.', 'Up to 3.6 A at full white: power it from the 5 V supply, not the board.'),
+  p('led', 'output', 'MAX7219 8×8 LED Matrix', 'Maxim', 'MAX7219', 3.5, 'entry', { leds: '64' }, 'Scrolling text and icons.', 'Chain several for longer text.'),
+
+  // Switching and motion
+  p('relay', 'output', '1-Channel 5 V Relay Module', 'Songle', 'RELAY-1CH', 1.5, 'entry', { contacts: '10 A 250 VAC / 30 VDC' }, 'Switches lamps, pumps, fans and locks.', 'Mains wiring must be enclosed and done by a qualified person.'),
+  p('relay', 'output', '2-Channel 5 V Relay Module', 'Songle', 'RELAY-2CH', 2.5, 'entry', { contacts: '10 A 250 VAC / 30 VDC' }, 'Two loads from one module.', 'Mains wiring must be enclosed and done by a qualified person.'),
+  p('relay', 'output', '4-Channel 5 V Relay Module', 'Songle', 'RELAY-4CH', 4.5, 'balanced', { contacts: '10 A 250 VAC / 30 VDC' }, 'Home-automation boards with four loads.', 'Needs about 300 mA with all relays on.'),
+  p('lock', 'actuator', '12 V Solenoid Door Lock', 'Generic', 'LOCK-12V', 7.0, 'entry', { voltage: '12 V', current: '0.6 A' }, 'Electric lock for doors, drawers and boxes.', 'Never leave it energised for long; add a flyback diode.'),
+  p('stepper', 'actuator', '28BYJ-48 Stepper + ULN2003', 'Generic', 'STEPPER-28BYJ', 3.5, 'entry', { steps: '2048 / rev', voltage: '5 V' }, 'Slow precise motion: feeders, blinds, dials.', 'Slow (about 15 rpm).'),
+  p('stepper', 'actuator', 'NEMA17 Stepper + A4988 Driver', 'Generic', 'NEMA17-A4988', 16.0, 'balanced', { torque: '4 kg·cm', voltage: '12 V' }, 'Strong precise motion for plotters and sliders.', 'Set the A4988 current limit before use.'),
+  p('fan', 'actuator', '5 V 40 mm Fan', 'Generic', 'FAN-5V', 1.5, 'entry', { voltage: '5 V', current: '0.15 A' }, 'Ventilation for enclosures and smart cooling.', 'Switch through a MOSFET or relay.'),
+  p('vibration', 'actuator', 'Coin Vibration Motor', 'Generic', 'VIBRO-COIN', 1.0, 'entry', { voltage: '3 V' }, 'Silent alerts in wearables.', 'Drive through a transistor.'),
+
+  // Connectivity, time, storage, location
+  p('gps', 'communication', 'NEO-6M GPS Module', 'u-blox', 'NEO-6M', 9.0, 'entry', { accuracy: '~2.5 m', interface: 'UART' }, 'Location tracking.', 'First fix outdoors can take a few minutes.'),
+  p('gps', 'communication', 'NEO-M8N GPS Module', 'u-blox', 'NEO-M8N', 18.0, 'balanced', { accuracy: '~2 m', gnss: 'GPS + GLONASS + Galileo' }, 'Faster, more reliable fixes.', 'Keep the antenna facing the sky.'),
+  p('gsm', 'communication', 'SIM800L GSM/GPRS Module', 'SIMCom', 'SIM800L', 8.5, 'entry', { network: '2G', interface: 'UART' }, 'SMS and calls from a project.', '2G only: check your operator still has 2G. Needs 3.7–4.2 V with 2 A peaks.'),
+  p('gsm', 'communication', 'A7670 4G LTE Module', 'SIMCom', 'A7670', 24.0, 'balanced', { network: '4G LTE', interface: 'UART' }, 'SMS, calls and data on 4G networks.', 'Use the 5 V breakout version with its own regulator.'),
+  p('rtc', 'sensor', 'DS3231 Real-Time Clock', 'Maxim', 'DS3231', 2.5, 'entry', { accuracy: '±2 ppm', bus: 'I²C' }, 'Keeps accurate time for schedules and logs.', 'Uses a CR2032 backup cell.'),
+  p('sd_card', 'storage', 'Micro SD Card Module', 'Generic', 'SD-MODULE', 1.2, 'entry', { interface: 'SPI' }, 'Data logging to a memory card.', 'Format the card as FAT32.'),
+  p('wifi', 'communication', 'Built-in Wi-Fi (ESP32)', 'Espressif', 'WIFI-BUILTIN', 0.0, 'entry', { band: '2.4 GHz' }, 'Internet and phone dashboards through the ESP32.', 'Needs an ESP32 controller.'),
+
+  // Power for projects that stay plugged in
+  p('power_supply', 'power', '5 V 2 A USB Adapter + Cable', 'Generic', 'ADAPTER-5V-2A', 3.0, 'entry', { output: '5 V', current: '2 A' }, 'Clean power for projects that stay plugged in.', 'Use a good cable; thin cables drop voltage.'),
+  p('power_supply', 'power', '12 V 2 A Adapter + DC Jack', 'Generic', 'ADAPTER-12V-2A', 4.5, 'entry', { output: '12 V', current: '2 A' }, 'Powers 12 V locks, pumps and LED strips.', 'Add a 5 V buck for the controller.'),
+  p('power_supply', 'power', '18650 Cell + TP4056 Charger + 5 V Boost', 'Generic', 'LIION-1S-KIT', 5.5, 'entry', { output: '5 V', capacity: '~2500 mAh' }, 'Portable, rechargeable power for handheld projects.', 'Use a protected cell.'),
+  p('wiring_kit', 'accessory', 'Breadboard + Jumper Wire Kit', 'Generic', 'BREADBOARD-KIT', 3.0, 'entry', { breadboard: '830 points', jumpers: '65' }, 'Build and test without soldering.', 'Move to a perfboard once it works.'),
 ];
 
 function p(

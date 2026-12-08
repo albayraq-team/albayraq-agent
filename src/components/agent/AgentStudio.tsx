@@ -225,8 +225,8 @@ const T = {
 // Wording for people building the robot themselves.
 const MAKER: Record<'ar' | 'en', Partial<(typeof T)['ar']>> = {
   ar: {
-    placeholder: 'احكيلي شو الروبوت اللي ببالك وقديش ميزانيتك',
-    run: 'صمّم روبوتي',
+    placeholder: 'احكيلي شو المشروع اللي ببالك (روبوت، إنذار، بيت ذكي…) وقديش ميزانيتك',
+    run: 'صمّم مشروعي',
     note: 'ملاحظة لنفسك (اختياري)',
     approve: 'اعتمد القائمة',
     reject: 'مش مناسبة',
@@ -234,8 +234,8 @@ const MAKER: Record<'ar' | 'en', Partial<(typeof T)['ar']>> = {
     owned: 'عندك',
   },
   en: {
-    placeholder: 'Describe the robot you have in mind and your budget',
-    run: 'Design my robot',
+    placeholder: 'Describe your project (a robot, an alarm, smart home…) and your budget',
+    run: 'Design my project',
     note: 'A note for yourself (optional)',
     approve: 'Approve the list',
     reject: 'Not right',
@@ -249,7 +249,9 @@ const EXAMPLES = [
   'بدي سيارة بتتحكم فيها من التلفون، ميزانيتي 40',
   'روبوت بيبعد عن الحيطان لمشروع تخرج',
   'بدنا روبوت سومو للمسابقة بحدود ١٢٠ دينار',
-  'ابني بده ذراع روبوت صغير يمسك اغراض، معنا ميه دينار',
+  'بدي مشروع حساس غاز بيطلق انذار، ميزانيتي 25 دينار',
+  'باب بيفتح ببصمة بـ 45 دينار',
+  'محطة طقس بتبعت القراءات على التلفون بحدود 35 دينار',
 ];
 
 type TabKey = 'quote' | 'build' | 'checks' | 'wiring' | 'code' | 'design' | 'steps';
@@ -644,12 +646,12 @@ export function AgentStudio() {
               ) : (
                 <div className="grid h-full place-items-center text-faint"><Bot className="size-16" /></div>
               )}
-              <span className="absolute top-3 start-3 rounded-full bg-black/40 px-3 py-1 text-[11px] text-muted backdrop-blur">{ar ? 'شكل الروبوت المتوقع' : 'Expected robot'}</span>
+              <span className="absolute top-3 start-3 rounded-full bg-black/40 px-3 py-1 text-[11px] text-muted backdrop-blur">{run.robot_type === 'smart_device' ? (ar ? 'شكل المشروع المتوقع' : 'Expected project') : ar ? 'شكل الروبوت المتوقع' : 'Expected robot'}</span>
             </div>
             <div className="space-y-4 p-5 sm:p-6">
               <div>
                 <div className="text-xs text-faint">{mode === 'maker' ? (ar ? 'مشروعك' : 'Your project') : ar ? 'عرض سعر' : 'Quote'}{mode === 'shop' && run.shop?.customer_name ? ` · ${run.shop.customer_name}` : ''} · <span dir="ltr">#{run.id.slice(0, 6).toUpperCase()}</span></div>
-                <h1 className="mt-1 text-2xl font-bold">{robotLabel(run.robot_type, lang)}</h1>
+                <h1 className="mt-1 text-2xl font-bold">{run.robot_type === 'smart_device' && run.robot_label ? (lang === 'ar' ? run.robot_label : run.robot_name) : robotLabel(run.robot_type, lang)}</h1>
                 <StatusPill status={run.status} t={t} />
               </div>
               <p className="text-sm text-muted leading-relaxed">{summaryLine}</p>
@@ -1035,7 +1037,7 @@ function customerTotal(run: AgentRunView): number {
 
 function shoppingText(run: AgentRunView, ar: boolean): string {
   const g = run.build_guide;
-  const lines = [`${ar ? 'قائمة قطع' : 'Parts list'}: ${robotLabel(run.robot_type, ar ? 'ar' : 'en')} (#${run.id.slice(0, 6).toUpperCase()})`, ''];
+  const lines = [`${ar ? 'قائمة قطع' : 'Parts list'}: ${run.robot_type === 'smart_device' && run.robot_label ? (ar ? run.robot_label : run.robot_name) : robotLabel(run.robot_type, ar ? 'ar' : 'en')} (#${run.id.slice(0, 6).toUpperCase()})`, ''];
   if (g) {
     for (const sg of g.shopping) {
       lines.push(`— ${sg.label}`);
@@ -1050,7 +1052,8 @@ function shoppingText(run: AgentRunView, ar: boolean): string {
 
 function whatsappLink(run: AgentRunView, ar: boolean): string {
   const phone = (run.shop?.shop_phone ?? '').replace(/[^\d]/g, '');
-  const hello = ar ? 'مرحبا، صممت روبوت على البيرق وبدي هالقطع:' : 'Hi, I designed a robot on Albayraq and would like these parts:';
+  const isDevice = run.robot_type === 'smart_device';
+  const hello = ar ? `مرحبا، صممت ${isDevice ? 'مشروع' : 'روبوت'} على البيرق وبدي هالقطع:` : `Hi, I designed a ${isDevice ? 'project' : 'robot'} on Albayraq and would like these parts:`;
   return `https://wa.me/${phone}?text=${encodeURIComponent(`${hello}\n\n${shoppingText(run, ar)}`)}`;
 }
 
@@ -1158,7 +1161,7 @@ function BuildTab({ run, ar, onSaved }: { run: AgentRunView; ar: boolean; onSave
           <div className="h-2 overflow-hidden rounded-full bg-white/[0.08]">
             <div className="h-full rounded-full bg-gradient-to-l from-signal to-emerald-300 transition-all duration-500" style={{ width: `${pct}%` }} />
           </div>
-          {pct === 100 ? <div className="pop-in mt-3 text-center text-sm font-semibold text-emerald-200">{ar ? '🎉 مبروك! روبوتك جاهز' : '🎉 Congratulations, your robot is built!'}</div> : null}
+          {pct === 100 ? <div className="pop-in mt-3 text-center text-sm font-semibold text-emerald-200">{run.robot_type === 'smart_device' ? (ar ? '🎉 مبروك! مشروعك جاهز' : '🎉 Congratulations, your project is built!') : ar ? '🎉 مبروك! روبوتك جاهز' : '🎉 Congratulations, your robot is built!'}</div> : null}
         </div>
         <ol className="space-y-2">
           {g.steps.map((st, i) => {

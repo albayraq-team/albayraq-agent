@@ -17,6 +17,7 @@ import {
   DRIVERS,
   MOTORS,
   PERIPHERALS,
+  POWER_SUPPLIES,
   REGULATORS,
   SERVOS,
   pinPools,
@@ -480,7 +481,7 @@ export function runChecks(items: QuoteItem[], budgetJod: number, totalJod: numbe
   if (ctrl) {
     for (const item of items) {
       const p = PERIPHERALS[item.model];
-      if (!p) continue;
+      if (!p || item.model === 'WIFI-BUILTIN') continue;
       if (p.requires === 'linux' && ctrl.family !== 'linux') {
         checks.push({
           id: `platform-${item.role}`,
@@ -646,6 +647,71 @@ export function runChecks(items: QuoteItem[], budgetJod: number, totalJod: numbe
     }
   }
 
+  // 6c. Plugged-in projects: is the 5 V source big enough, and do 12 V loads have 12 V?
+  if (!regItem && !battery && ctrl) {
+    const psuItem = items.find((i) => i.role === 'power_supply' && POWER_SUPPLIES[i.model]);
+    const psu = psuItem ? POWER_SUPPLIES[psuItem.model] : null;
+    const capacity = psu && psu.out_v <= 5.5 ? psu.max_a : 0.5; // a laptop USB port gives about 0.5 A
+    const load = ctrl.current_ma / 1000 + items.reduce((sum, i) => sum + (((PERIPHERALS[i.model]?.current_ma ?? 0) + (SERVOS[i.model] ? SERVOS[i.model].stall_a * 400 : 0)) * Math.max(1, i.quantity)) / 1000, 0);
+    const src_en = psu && psu.out_v <= 5.5 ? psuItem!.name : 'USB from a computer';
+    const src_ar = psu && psu.out_v <= 5.5 ? psuItem!.name : 'USB من الكمبيوتر';
+    checks.push({
+      id: 'supply-load',
+      category: 'power',
+      status: load > capacity ? 'fail' : load > capacity * 0.8 ? 'warn' : 'pass',
+      refs: ['power_supply'],
+      title_en: load > capacity ? '5 V supply is too small' : '5 V supply has headroom',
+      title_ar: load > capacity ? 'مصدر الـ 5 فولت صغير على الحمل' : 'مصدر الـ 5 فولت كافي',
+      detail_en: `Estimated peak ${fmt(load)} A from ${src_en} (${capacity} A).`,
+      detail_ar: `الذروة المتوقعة ${fmt(load)} أمبير من ${src_ar} (${capacity} أمبير).`,
+      fix: load > capacity ? { action: 'swap', role: 'power_supply', to_model: 'ADAPTER-5V-2A', auto: true } : undefined,
+    });
+  }
+  const lockItem = byRole('lock')[0];
+  if (lockItem) {
+    const has12 = items.some((i) => (i.role === 'power_supply' && (POWER_SUPPLIES[i.model]?.out_v ?? 0) >= 11) || (i.role === 'battery' && (BATTERIES[i.model]?.nominal_v ?? 0) >= 11));
+    const hasRelay = items.some((i) => i.role === 'relay');
+    checks.push({
+      id: 'lock-power',
+      category: 'power',
+      status: has12 && hasRelay ? 'pass' : 'fail',
+      refs: ['lock', 'relay', 'power_supply'],
+      title_en: has12 && hasRelay ? 'Lock has 12 V through a relay' : 'Lock needs 12 V and a relay',
+      title_ar: has12 && hasRelay ? 'القفل إله 12 فولت عن طريق ريليه' : 'القفل بدو 12 فولت وريليه',
+      detail_en: `${lockItem.name} draws about 0.6 A at 12 V; the board can only switch it through a relay.`,
+      detail_ar: `${lockItem.name} بيسحب حوالي 0.6 أمبير على 12 فولت، والكنترولر ما بيشغّله إلا عن طريق ريليه.`,
+      fix: !has12 ? { action: 'swap', role: 'power_supply', to_model: 'ADAPTER-12V-2A', auto: true } : undefined,
+    });
+  }
+  for (const item of items) {
+    const p = PERIPHERALS[item.model];
+    if (p && p.supply_v[1] < 4.5 && p.supply_v[0] > 3.35) {
+      checks.push({
+        id: `supply-${item.role}`,
+        category: 'voltage',
+        status: 'warn',
+        refs: [item.role],
+        title_en: `${item.name} needs its own ${p.supply_v[0]}–${p.supply_v[1]} V supply`,
+        title_ar: `${item.name} بدو مصدر خاص ${p.supply_v[0]}–${p.supply_v[1]} فولت`,
+        detail_en: 'Not 5 V and not 3.3 V: use a Li-ion cell or a buck set to 4.0 V that can give 2 A peaks.',
+        detail_ar: 'لا 5 فولت ولا 3.3: استخدم خلية ليثيوم أو منظم مضبوط على 4.0 فولت بيعطي 2 أمبير.',
+      });
+    }
+  }
+  if (items.some((i) => i.model === 'WIFI-BUILTIN') && ctrl && ctrl.family !== 'esp32') {
+    checks.push({
+      id: 'wifi-controller',
+      category: 'platform',
+      status: 'fail',
+      refs: ['wifi', 'controller'],
+      title_en: 'Wi-Fi needs an ESP32',
+      title_ar: 'الواي فاي بدو ESP32',
+      detail_en: `${ctrl.label} has no Wi-Fi.`,
+      detail_ar: `${ctrl.label} ما فيها واي فاي.`,
+      fix: { action: 'swap', role: 'controller', to_model: 'ESP32-DEVKIT', auto: true },
+    });
+  }
+
   // 7. Budget.
   checks.push({
     id: 'budget',
@@ -806,6 +872,18 @@ export function buildWiring(items: QuoteItem[]): Wiring | null {
       conns.push({ from_ref: BT, from_pin: '−', to_ref: VR, to_pin: 'IN−', net: 'GND', kind: 'ground' });
     }
   }
+  // Plugged-in projects: a mains adapter (or a USB power pack) instead of a battery.
+  const psuItem = items.find((i) => i.role === 'power_supply' && POWER_SUPPLIES[i.model]);
+  const psu = psuItem ? POWER_SUPPLIES[psuItem.model] : null;
+  const PS = psuItem && !BT ? addNode('PS', psuItem) : null;
+  if (PS && psu) {
+    if (psu.out_v > 5.5 && VR) {
+      conns.push({ from_ref: PS, from_pin: `+${psu.out_v}V`, to_ref: VR, to_pin: 'IN+', net: `V${psu.out_v}`, kind: 'power' });
+      conns.push({ from_ref: PS, from_pin: 'GND', to_ref: VR, to_pin: 'IN−', net: 'GND', kind: 'ground' });
+    } else if (psu.out_v <= 5.5) {
+      conns.push({ from_ref: PS, from_pin: '5V (USB)', to_ref: U1, to_pin: 'USB', net: '5V', kind: 'power', note: 'USB cable from the adapter to the board' });
+    }
+  }
   if (VR) {
     conns.push({ from_ref: VR, from_pin: 'OUT+', to_ref: U1, to_pin: ctrl.supply.pin, net: '5V', kind: 'power', note: 'Set the buck to 5.00 V before connecting the controller' });
     conns.push({ from_ref: VR, from_pin: 'OUT−', to_ref: U1, to_pin: 'GND', net: 'GND', kind: 'ground' });
@@ -814,8 +892,25 @@ export function buildWiring(items: QuoteItem[]): Wiring | null {
   // Bluetooth / UART modules first (fixed pins on some boards).
   const uartModules = items.filter((i) => PERIPHERALS[i.model]?.iface === 'uart');
   let uartUsed = false;
+  let uart2Used = false;
   for (const item of uartModules) {
     if (item.model === 'HC-05' && ctrl.family === 'esp32') continue;
+    if (uartUsed && pools.uart2 && !uart2Used) {
+      // Second serial module on the board's second hardware UART.
+      uart2Used = true;
+      const ref = addNode('S', item);
+      alloc.reserve(pools.uart2.rx);
+      alloc.reserve(pools.uart2.tx);
+      const p = PERIPHERALS[item.model];
+      conns.push({ from_ref: ref, from_pin: p.signals[0].name, to_ref: U1, to_pin: pools.uart2.rx, net: `${ref}_TX`, kind: 'signal' });
+      const needsDivider = p.input_max_v !== null && p.input_max_v < ctrl.logic_v - 0.3;
+      conns.push({ from_ref: U1, from_pin: pools.uart2.tx, to_ref: ref, to_pin: p.signals[1].name, net: `${ref}_RX`, kind: 'signal', note: needsDivider ? '1 kΩ series + 2 kΩ to GND (5 V → 3.3 V divider)' : undefined });
+      conns.push({ from_ref: VR ?? U1, from_pin: VR ? 'OUT+' : '5V', to_ref: ref, to_pin: 'VCC', net: '5V', kind: 'power' });
+      conns.push({ from_ref: ref, from_pin: 'GND', to_ref: U1, to_pin: 'GND', net: 'GND', kind: 'ground' });
+      pinMap.UART2_RX = pools.uart2.rx;
+      pinMap.UART2_TX = pools.uart2.tx;
+      continue;
+    }
     if (!pools.uart || uartUsed) {
       notes.push(`${item.name}: connect to a second UART (only one is allocated automatically).`);
       notesAr.push(`${item.name}: وصّله على منفذ UART ثاني (بنوزّع واحد بس تلقائياً).`);
@@ -837,6 +932,7 @@ export function buildWiring(items: QuoteItem[]): Wiring | null {
   }
 
   let pcaRef: string | null = null;
+  const spiBus: Array<{ item: QuoteItem; bus: { mosi: string; miso: string; sck: string } }> = [];
   // I2C bus (shared).
   const i2cModules = items.filter((i) => PERIPHERALS[i.model]?.iface === 'i2c');
   if (i2cModules.length && pools.i2c) {
@@ -852,6 +948,15 @@ export function buildWiring(items: QuoteItem[]): Wiring | null {
       conns.push({ from_ref: VR ?? U1, from_pin: VR ? 'OUT+' : '5V', to_ref: ref, to_pin: 'VIN', net: '5V', kind: 'power' });
       conns.push({ from_ref: ref, from_pin: 'GND', to_ref: U1, to_pin: 'GND', net: 'GND', kind: 'ground' });
     }
+  }
+
+  // SPI bus (shared MOSI/MISO/SCK; each module gets its own chip-select below).
+  const spiModules = items.filter((i) => PERIPHERALS[i.model]?.iface === 'spi');
+  if (spiModules.length && pools.spi) {
+    const bus = pools.spi;
+    [bus.mosi, bus.miso, bus.sck].forEach((pin) => alloc.reserve(pin));
+    Object.assign(pinMap, { SPI_MOSI: bus.mosi, SPI_MISO: bus.miso, SPI_SCK: bus.sck });
+    spiModules.forEach((item) => spiBus.push({ item, bus }));
   }
 
   // Motor driver and motors.
@@ -950,10 +1055,23 @@ export function buildWiring(items: QuoteItem[]): Wiring | null {
     const p = PERIPHERALS[item.model];
     if (!p || p.iface === 'i2c' || p.iface === 'uart' || p.iface === 'none' || p.iface === 'csi' || p.iface === 'usb') continue;
     for (let q = 0; q < Math.max(1, item.quantity); q += 1) {
-      const ref = addNode('S', item, item.quantity > 1 ? ` #${q + 1}` : '');
-      const powerFrom = p.supply_v[1] < 5 ? { ref: U1, pin: '3V3', net: '3V3' } : { ref: VR ?? U1, pin: VR ? 'OUT+' : '5V', net: '5V' };
-      conns.push({ from_ref: powerFrom.ref, from_pin: powerFrom.pin, to_ref: ref, to_pin: 'VCC', net: powerFrom.net, kind: 'power' });
-      conns.push({ from_ref: ref, from_pin: 'GND', to_ref: U1, to_pin: 'GND', net: 'GND', kind: 'ground' });
+      const ref = addNode(p.signals.some((x) => x.kind === 'digital_out') && !p.signals.some((x) => x.kind !== 'digital_out') ? 'K' : 'S', item, item.quantity > 1 ? ` #${q + 1}` : '');
+      // A module whose output follows its supply is fed from 3.3 V on a 3.3 V
+      // board, so its signal can never exceed the pin rating.
+      const on3v3 = p.supply_v[1] < 5 || (ctrl.logic_v < 4 && p.output_logic_v === null && p.supply_v[0] <= 3.3 && p.signals.some((x) => x.kind === 'analog' || x.kind === 'digital_in'));
+      const powerFrom = on3v3 ? { ref: U1, pin: '3V3', net: '3V3' } : { ref: VR ?? U1, pin: VR ? 'OUT+' : '5V', net: '5V' };
+      const passive = p.supply_v[0] === 0 && p.supply_v[1] === 99; // switches, keypads: no supply pin
+      if (!passive) {
+        const heavy = p.current_ma >= 500 && !VR && !BT;
+        conns.push({ from_ref: powerFrom.ref, from_pin: powerFrom.pin, to_ref: ref, to_pin: 'VCC', net: powerFrom.net, kind: 'power', note: heavy ? 'High current: feed this from the 5 V adapter directly, not through the board' : undefined });
+        conns.push({ from_ref: ref, from_pin: 'GND', to_ref: U1, to_pin: 'GND', net: 'GND', kind: 'ground' });
+      }
+      const onSpi = spiBus.find((b) => b.item === item);
+      if (onSpi) {
+        conns.push({ from_ref: U1, from_pin: onSpi.bus.mosi, to_ref: ref, to_pin: 'MOSI', net: 'SPI_MOSI', kind: 'bus' });
+        conns.push({ from_ref: ref, from_pin: 'MISO', to_ref: U1, to_pin: onSpi.bus.miso, net: 'SPI_MISO', kind: 'bus' });
+        conns.push({ from_ref: U1, from_pin: onSpi.bus.sck, to_ref: ref, to_pin: 'SCK', net: 'SPI_SCK', kind: 'bus' });
+      }
       p.signals.forEach((s, idx) => {
         const name = `${item.role.toUpperCase()}${item.quantity > 1 ? q + 1 : ''}_${s.name}`;
         let pin: string | null = null;
@@ -971,9 +1089,14 @@ export function buildWiring(items: QuoteItem[]): Wiring | null {
           notesAr.push(`ما ضل طرف فاضي لـ ${name}.`);
           return;
         }
-        if (s.kind === 'digital_in' && p.output_logic_v && p.output_logic_v > ctrl.logic_v + 0.3) {
-          note = '1 kΩ series + 2 kΩ to GND divider (5 V → 3.3 V)';
+        if ((s.kind === 'digital_in' || s.kind === 'analog') && p.output_logic_v && p.output_logic_v > ctrl.logic_v + 0.3) {
+          note = s.kind === 'analog' ? '10 kΩ series + 20 kΩ to GND divider (0–5 V → 0–3.3 V); scale the reading in code' : '1 kΩ series + 2 kΩ to GND divider (5 V → 3.3 V)';
         }
+        if ((s.kind === 'digital_out' || s.kind === 'pwm') && p.input_max_v && p.input_max_v < ctrl.logic_v - 0.3) {
+          note = `1 kΩ series + 2 kΩ to GND divider (${ctrl.logic_v} V → ${p.input_max_v} V input)`;
+        }
+        if (item.model === 'DS18B20') note = '4.7 kΩ pull-up from DQ to VCC';
+        if (['FLOAT-SWITCH', 'BUTTONS-4'].includes(item.model) || (item.model === 'KEYPAD-4X4' && s.kind === 'digital_in')) note = note ?? 'Use INPUT_PULLUP; the other side goes to GND';
         const toController = s.kind === 'analog' || s.kind === 'digital_in';
         conns.push(
           toController
@@ -1009,9 +1132,25 @@ export function buildWiring(items: QuoteItem[]): Wiring | null {
     }
   }
 
+  // Loads switched by the relay: an electric lock on the 12 V adapter.
+  const lockItem = items.find((i) => i.role === 'lock');
+  const relayNode = nodes.find((n) => n.role === 'relay');
+  if (lockItem && relayNode) {
+    const LK = addNode('LK', lockItem);
+    const src = PS && psu && psu.out_v >= 11 ? { ref: PS, pin: '+12V' } : BT ? { ref: 'F1', pin: 'OUT' } : null;
+    if (src) {
+      conns.push({ from_ref: src.ref, from_pin: src.pin, to_ref: relayNode.ref, to_pin: 'COM1', net: 'V12', kind: 'power' });
+      conns.push({ from_ref: relayNode.ref, from_pin: 'NO1', to_ref: LK, to_pin: '+', net: 'LOCK_SW', kind: 'power', note: '1N4007 diode across the lock (stripe to +)' });
+      conns.push({ from_ref: LK, from_pin: '−', to_ref: PS ?? BT ?? U1, to_pin: PS ? 'GND' : '−', net: 'GND', kind: 'ground' });
+    } else {
+      notes.push(`${lockItem.name}: needs a 12 V supply switched by the relay.`);
+      notesAr.push(`${lockItem.name}: بدو مصدر 12 فولت بيتحكم فيه الريليه.`);
+    }
+  }
+
   const unwired = items.filter(
     (i) =>
-      !['controller', 'battery', 'regulator', 'motor_driver', 'drive_motor', 'servo', 'chassis', 'frame_kit'].includes(i.role) &&
+      !['controller', 'battery', 'regulator', 'motor_driver', 'drive_motor', 'servo', 'chassis', 'frame_kit', 'power_supply', 'wiring_kit', 'lock', 'wifi'].includes(i.role) &&
       !PERIPHERALS[i.model] &&
       !i.owned,
   );
@@ -1020,11 +1159,20 @@ export function buildWiring(items: QuoteItem[]): Wiring | null {
     notesAr.push(`${item.name}: قطعة ميكانيكية أو عالية القدرة، ركّبها ووصّلها حسب الداتاشيت تبعها.`);
   }
   if (ctrl.family === 'avr' && pinMap.UART_SOFTWARE) {
-    notes.push('Bluetooth uses SoftwareSerial on D2/D3 so USB upload keeps working.');
-    notesAr.push('البلوتوث على D2/D3 بـ SoftwareSerial عشان رفع الكود بالـ USB يضل شغّال.');
+    const serialItem = uartModules.find((i) => nodes.some((n) => n.model === i.model));
+    const nm = serialItem?.model === 'HC-05' ? 'Bluetooth' : serialItem?.name ?? 'The serial module';
+    const nmAr = serialItem?.model === 'HC-05' ? 'البلوتوث' : serialItem?.name ?? 'الموديول';
+    notes.push(`${nm} uses SoftwareSerial on D2/D3 so USB upload keeps working.`);
+    notesAr.push(`${nmAr} على D2/D3 بـ SoftwareSerial عشان رفع الكود بالـ USB يضل شغّال.`);
   }
-  notes.push('Use 18–20 AWG silicone wire for battery and motor leads; jumper wires are for signals only.');
-  notesAr.push('استخدم سلك سيليكون 18–20 AWG للبطارية والمواتير؛ أسلاك الجمبر للإشارات بس.');
+  if (BT || driverItem) {
+    notes.push('Use 18–20 AWG silicone wire for battery and motor leads; jumper wires are for signals only.');
+    notesAr.push('استخدم سلك سيليكون 18–20 AWG للبطارية والمواتير؛ أسلاك الجمبر للإشارات بس.');
+  }
+  if (items.some((i) => i.role === 'relay')) {
+    notes.push('Relays: low-voltage loads only unless a qualified electrician does the mains side inside a closed box.');
+    notesAr.push('الريليه: أحمال جهد منخفض بس، إلا إذا كهربائي مختص عمل جهة الـ 220 فولت جوّا علبة مسكّرة.');
+  }
 
   return {
     family: ctrl.family,
