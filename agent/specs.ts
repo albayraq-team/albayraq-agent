@@ -209,7 +209,6 @@ export const PERIPHERALS: Record<string, PeripheralSpec> = {
   A7670: { supply_v: [4.5, 5.5], current_ma: 600, output_logic_v: 3.3, input_max_v: 3.3, iface: 'uart', signals: [{ name: 'TXD', kind: 'uart_rx' }, { name: 'RXD', kind: 'uart_tx' }] },
   DS3231: { supply_v: [3.3, 5.5], current_ma: 1, output_logic_v: 3.3, input_max_v: 5.5, iface: 'i2c', signals: I2C },
   'SD-MODULE': { supply_v: [4.5, 5.5], current_ma: 80, output_logic_v: 3.3, input_max_v: 5.5, iface: 'spi', signals: [{ name: 'CS', kind: 'digital_out' }] },
-  'WIFI-BUILTIN': { supply_v: [0, 99], current_ma: 0, output_logic_v: null, input_max_v: null, iface: 'none', signals: [], requires: 'esp32' },
 };
 
 /** Mains adapters and portable packs for projects that stay plugged in or are handheld. */

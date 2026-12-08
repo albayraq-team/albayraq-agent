@@ -16,6 +16,8 @@ export interface Understanding {
   budget_source: 'jod' | 'usd' | 'number' | null;
   extras: {
     bluetooth: boolean;
+    /** The request says Bluetooth by name (not just "from my phone"). */
+    bluetooth_named: boolean;
     wifi: boolean;
     camera: boolean;
     graduation_project: boolean;
@@ -394,6 +396,7 @@ export function understandRequest(raw: string): Understanding {
   }
 
   const bluetooth = containsAny(text, BLUETOOTH).length > 0;
+  const bluetoothNamed = containsAny(text, ['بلوتوث', 'بلوتوت', 'bluetooth', 'ble']).length > 0;
   const wifi = containsAny(text, WIFI).length > 0;
   const camera = containsAny(text, CAMERA).length > 0;
   const graduation = containsAny(text, GRADUATION).length > 0;
@@ -500,7 +503,7 @@ export function understandRequest(raw: string): Understanding {
     robot_type: bestType,
     budget_jod: budget?.jod ?? null,
     budget_source: budget?.source ?? null,
-    extras: { bluetooth, wifi, camera, graduation_project: graduation },
+    extras: { bluetooth, bluetooth_named: bluetoothNamed, wifi, camera, graduation_project: graduation },
     owned_hints: owned,
     extra_roles: [...new Set(extra.map((e) => e.role))].filter((r) => r !== 'flame_sensor' || bestType !== 'fire_fighter'),
     out_of_scope: outOfScope,

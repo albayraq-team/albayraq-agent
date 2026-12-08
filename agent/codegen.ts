@@ -382,10 +382,10 @@ void loop() {
   };
 }
 
-export function generateCode(robotName: string, type: RobotType, items: QuoteItem[], wiring: Wiring | null): CodeFile | null {
+export function generateCode(robotName: string, type: RobotType, items: QuoteItem[], wiring: Wiring | null, features: string[] = []): CodeFile | null {
   if (!wiring) return null;
   if (wiring.family === 'fc') return betaflightSetup(robotName, items);
-  if (type === 'smart_device' && wiring.family !== 'linux') return deviceCode(robotName, items, wiring);
+  if (type === 'smart_device' && wiring.family !== 'linux') return deviceCode(robotName, items, wiring, features);
   if (!items.some((i) => i.role === 'motor_driver') && items.some((i) => i.role === 'servo') && wiring.family !== 'linux') {
     return armCode(robotName, items, wiring);
   }

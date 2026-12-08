@@ -26,7 +26,7 @@ import { layoutSheet } from './cad.ts';
 import { buildWiring, runChecks, type Check, type QuoteItem, type Wiring } from './engine.ts';
 import { wiringGuide, type NumberedWire, type WiringStep } from './wiringview.ts';
 import { DEFAULT_AGENT_STORES, LIVE_STORES, pickOffer, searchPart } from './stores.ts';
-import { PERIPHERALS, guessSpec } from './specs.ts';
+import { CONTROLLERS, PERIPHERALS, guessSpec } from './specs.ts';
 import { ALARM_SENSORS, FUNCTIONS, NOT_ELECTRONICS_AR, NOT_ELECTRONICS_EN, OUTPUT_ROLES, REFUSED_AR, REFUSED_EN, understandRequest, type Understanding } from './understand.ts';
 
 export type RunStatus = 'needs_input' | 'awaiting_approval' | 'approved' | 'rejected';
@@ -63,6 +63,8 @@ export interface AgentRun {
   stores: StoreName[];
   subsystems: Array<{ role: string; quantity: number; budget_share_jod: number }>;
   items: QuoteItem[];
+  /** Wireless features the project uses. They come with the controller, never as a separate part. */
+  features: WirelessFeature[];
   removed: QuoteItem[];
   alternatives: Record<string, Array<{ model: string; name: string; tier: string; catalog_price_jod: number }>>;
   checks: Check[];
@@ -538,7 +540,7 @@ async function checkAndFix(run: AgentRun) {
   for (let round_ = 0; round_ < 8; round_ += 1) {
     const started = Date.now();
     recomputeTotals(run);
-    run.checks = runChecks(run.items, run.budget_jod ?? 0, run.totals.parts_jod);
+    run.checks = runChecks(run.items, run.budget_jod ?? 0, run.totals.parts_jod, run.features ?? []);
     // Fix one thing at a time, power first: a new battery can make a driver or
     // regulator failure disappear, so re-check before changing anything else.
     const prio = (c: Check) => {
@@ -626,7 +628,7 @@ async function checkAndFix(run: AgentRun) {
     if (!applied) break;
   }
   recomputeTotals(run);
-  run.checks = runChecks(run.items, run.budget_jod ?? 0, run.totals.parts_jod);
+  run.checks = runChecks(run.items, run.budget_jod ?? 0, run.totals.parts_jod, run.features ?? []);
 }
 
 async function fitBudget(run: AgentRun, robotType: RobotType) {
@@ -660,7 +662,7 @@ async function fitBudget(run: AgentRun, robotType: RobotType) {
       // Never trade a compatibility failure for money.
       const hardFails = (list: QuoteItem[]) => {
         const total = list.reduce((s, i) => s + i.unit_jod * i.purchase_quantity, 0);
-        return runChecks(list, budget, total).filter((c) => c.status === 'fail' && c.id !== 'budget').length;
+        return runChecks(list, budget, total, run.features ?? []).filter((c) => c.status === 'fail' && c.id !== 'budget').length;
       };
       const trial = run.items.map((i) => (i === item ? replacement : i));
       if (hardFails(trial) > hardFails(run.items)) continue;
@@ -699,7 +701,7 @@ function designOutputs(run: AgentRun) {
   const started = Date.now();
   run.wiring = buildWiring(run.items);
   run.wiring_guide = run.wiring ? wiringGuide(run.wiring) : null;
-  run.code = run.robot_type ? generateCode(run.robot_name, run.robot_type, run.items, run.wiring) : null;
+  run.code = run.robot_type ? generateCode(run.robot_name, run.robot_type, run.items, run.wiring, run.features ?? []) : null;
   if (run.code && run.wiring) {
     run.code.toolchain = buildToolchain(run.wiring.family, run.code.libraries, run.code.filename.replace(/\.[^.]+$/, ''), run.items.find((i) => i.role === 'controller')?.model);
   }
@@ -747,6 +749,7 @@ function designOutputs(run: AgentRun) {
     run.profile,
     Boolean(run.mechanical?.printed.length),
     run.mechanical?.print.hours ?? 0,
+    run.features ?? [],
   );
   const g = run.build_guide;
   const who = run.profile;
@@ -823,6 +826,7 @@ function emptyRun(message: string, stores: StoreName[]): AgentRun {
     stores,
     subsystems: [],
     items: [],
+    features: [],
     removed: [],
     alternatives: {},
     checks: [],
@@ -874,14 +878,96 @@ export function deviceName(roles: string[]): { en: string; ar: string } {
   return { en: 'Electronics Project', ar: 'مشروع إلكتروني' };
 }
 
+export type WirelessFeature = 'wifi' | 'bluetooth';
+
+/**
+ * Wireless features the request needs. "From my phone" on a device means a
+ * phone page over Wi-Fi (works on any phone, no app); Bluetooth only when the
+ * request says Bluetooth. A phone-driven robot uses Bluetooth (the RC apps).
+ */
+function wirelessNeeds(u: Understanding, device: boolean): WirelessFeature[] {
+  const f = new Set<WirelessFeature>();
+  if (u.extras.wifi || u.extra_roles.includes('wifi')) f.add('wifi');
+  if (u.extras.bluetooth_named) f.add('bluetooth');
+  else if (u.extras.bluetooth) f.add(device ? 'wifi' : 'bluetooth');
+  if (!device && u.robot_type === 'rc_car') f.add('bluetooth');
+  return [...f];
+}
+
+/** Cheapest familiar board that has every feature built in. */
+function controllerFor(features: WirelessFeature[], twoUarts: boolean): { model: string; reason: string } {
+  const order = ['UNO-R3', 'NANO-R3', 'ESP32-DEVKIT', 'PICO-W'];
+  for (const model of order) {
+    const spec = CONTROLLERS[model];
+    if (!spec || !features.every((f) => spec.builtin.includes(f))) continue;
+    if (twoUarts && spec.family === 'avr') continue;
+    const names = features.map((f) => (f === 'wifi' ? 'Wi-Fi' : 'Bluetooth'));
+    const reason = names.length
+      ? `${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'} built into the ${spec.label}, so no extra module is needed`
+      : 'Two serial modules need two hardware UARTs';
+    return { model, reason: twoUarts && names.length ? `${reason}; it also has the two hardware UARTs the serial modules need` : reason };
+  }
+  return { model: 'ESP32-DEVKIT', reason: 'Wi-Fi and Bluetooth are built in' };
+}
+
+/**
+ * Removes an HC-05 (or similar) the board makes redundant, or adds one when
+ * the board cannot do Bluetooth (an owned Arduino, a tight budget). A part the
+ * customer named stays.
+ */
+function dropRedundantRadio(run: AgentRun, u: Understanding) {
+  const ctrl = run.items.find((i) => i.role === 'controller');
+  const builtin = ctrl ? (CONTROLLERS[ctrl.model]?.builtin ?? (ctrl.owned ? [] : [])) : [];
+  const radioIdx = run.items.findIndex((i) => i.model === 'HC-05' || i.model === 'HC-06');
+  const named = radioIdx >= 0 && u.named_models.includes(run.items[radioIdx].model);
+  if (radioIdx >= 0 && builtin.includes('bluetooth') && !named) {
+    run.items.splice(radioIdx, 1);
+    return;
+  }
+  if (run.features.includes('bluetooth') && !builtin.includes('bluetooth') && radioIdx < 0) {
+    const hc05 = catalogPart('HC-05');
+    if (!hc05) return;
+    const extra = itemFromCatalog(hc05, 'telemetry', 1);
+    extra.added_by_agent = `${ctrl?.owned ? 'Your board' : ctrl?.name ?? 'The board'} has no Bluetooth, so this module adds it`;
+    run.items.push(extra);
+  }
+}
+
+/** Controller for a phone-driven robot: a board with Bluetooth built in costs less than a board plus an HC-05. */
+function shapeRobotRadio(run: AgentRun, u: Understanding) {
+  if (!run.features.length) return;
+  const ctrl = run.items.find((i) => i.role === 'controller');
+  if (!ctrl || ctrl.owned) {
+    dropRedundantRadio(run, u);
+    return;
+  }
+  const spec = CONTROLLERS[ctrl.model];
+  if (spec && run.features.every((f) => spec.builtin.includes(f))) {
+    dropRedundantRadio(run, u);
+    return;
+  }
+  // Microcontroller boards are swapped; a Pi or Jetson plan keeps its board.
+  if (spec && spec.family === 'linux') {
+    dropRedundantRadio(run, u);
+    return;
+  }
+  const pick = controllerFor(run.features, false);
+  const radio = run.items.find((i) => i.model === 'HC-05' || i.model === 'HC-06');
+  const now = ctrl.unit_jod + (radio ? radio.unit_jod : catalogPart('HC-05')?.priceJod ?? 0);
+  const next = catalogPart(pick.model)?.priceJod ?? Infinity;
+  const spent = run.items.reduce((sum, i) => sum + i.unit_jod * i.purchase_quantity, 0);
+  if (next <= now || next - now <= (run.budget_jod ?? 0) - spent) setPart(run, 'controller', pick.model, pick.reason);
+  dropRedundantRadio(run, u);
+}
+
 /** Every function part the project needs, plus the parts those parts depend on. */
 function deviceRolesFor(u: Understanding): Array<{ role: string; quantity: number }> {
-  const roles = new Set(u.extra_roles.filter((r) => r !== 'telemetry' && PART_CATALOG[r]?.length));
-  if (u.extras.bluetooth || u.extras.wifi) roles.add('wifi');
+  const roles = new Set(u.extra_roles.filter((r) => r !== 'telemetry' && r !== 'wifi' && PART_CATALOG[r]?.length));
   if (roles.has('lock')) roles.add('relay');
   if (u.mains && !roles.has('relay')) roles.add('relay');
   // A hazard sensor with no way to tell anyone is useless: add an alarm.
-  if ([...roles].some((r) => ALARM_SENSORS.includes(r)) && ![...roles].some((r) => OUTPUT_ROLES.includes(r))) {
+  const phone = u.extras.wifi || u.extras.bluetooth || u.extra_roles.includes('wifi');
+  if ([...roles].some((r) => ALARM_SENSORS.includes(r)) && ![...roles].some((r) => OUTPUT_ROLES.includes(r)) && !phone) {
     roles.add('buzzer');
     u.assumptions_ar.push('ما حددت كيف بدك ينبّه، فأضفت جرس إنذار (بازر).');
     u.assumptions_en.push('No alert was named, so I added an alarm buzzer.');
@@ -924,9 +1010,15 @@ function shapeDevice(run: AgentRun, u: Understanding) {
   // Controller: ESP32 when it talks to a phone or the internet, else the Arduino Uno beginners know.
   // Two serial modules (GPS + GSM, fingerprint + MP3…) need a board with two hardware UARTs.
   const serialModules = run.items.filter((i) => PERIPHERALS[i.model]?.iface === 'uart').length;
-  const wantsWireless = has('wifi') || u.extras.bluetooth || serialModules >= 2;
-  if (wantsWireless) setPart(run, 'controller', 'ESP32-DEVKIT', serialModules >= 2 && !has('wifi') ? 'Two serial modules need two hardware UARTs' : 'Wi-Fi and Bluetooth are built in');
-  else if (!has('camera')) setPart(run, 'controller', 'UNO-R3', 'Easiest board to wire and program for this project');
+  const ctrlItem = run.items.find((i) => i.role === 'controller');
+  if (ctrlItem?.owned) {
+    // Their own board: keep it, and add a module only for what it lacks.
+  } else if (run.features.length || serialModules >= 2) {
+    const pick = controllerFor(run.features, serialModules >= 2);
+    setPart(run, 'controller', pick.model, pick.reason);
+  } else if (!has('camera')) setPart(run, 'controller', 'UNO-R3', 'Easiest board to wire and program for this project');
+  // A separate radio module is only needed when the board cannot do it.
+  dropRedundantRadio(run, u);
   // Power: 12 V loads need a 12 V adapter and a 5 V buck; handheld projects get a rechargeable pack.
   const needs12 = has('lock') || run.items.some((i) => ['NEMA17-A4988', 'PUMP-12V'].includes(i.model));
   if (needs12) {
@@ -1177,6 +1269,7 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
   // stock in Jordan, with cheaper imports shown as alternatives.
   const localStores = run.stores.filter((st) => LIVE_STORES.includes(st));
   const device = robotType === 'smart_device';
+  run.features = wirelessNeeds(u, device);
   const deviceRoles = device ? deviceRolesFor(u) : [];
   if (device) {
     u.extra_roles = deviceRoles.map((r) => r.role);
@@ -1197,15 +1290,7 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
     return item;
   });
   if (device) shapeDevice(run, u);
-  // Phone control on a type that has no radio: add a Bluetooth module.
-  if (!device && u.extras.bluetooth && !run.items.some((i) => i.role === 'telemetry' || i.role === 'radio')) {
-    const hc05 = catalogPart('HC-05');
-    if (hc05) {
-      const extra = itemFromCatalog(hc05, 'telemetry', 1);
-      extra.added_by_agent = 'Customer asked for phone control';
-      run.items.push(extra);
-    }
-  }
+  else shapeRobotRadio(run, u);
   // Subsystems the request implies beyond the archetype (pump, pen servo, camera…).
   for (const role of device ? [] : u.extra_roles) {
     if (run.items.some((i) => i.role === role)) continue;
@@ -1218,7 +1303,7 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
   }
   addNamedParts(run, u, llmParts);
   if (device) {
-    const tags = [...run.items.map((i) => i.role), ...run.items.map((i) => i.model)];
+    const tags = [...run.items.map((i) => i.role), ...run.items.map((i) => i.model), ...run.features];
     run.robot_name = deviceName(tags).en;
     run.robot_label = deviceName(tags).ar;
   }
@@ -1260,7 +1345,7 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
     // Compatibility fixes can cost money; re-fit without undoing them.
     await fitBudget(run, robotType);
     recomputeTotals(run);
-    run.checks = runChecks(run.items, budget, run.totals.parts_jod);
+    run.checks = runChecks(run.items, budget, run.totals.parts_jod, run.features ?? []);
   }
   designOutputs(run);
   run.alternatives = alternativesFor(robotType, run.items);
@@ -1364,7 +1449,7 @@ export async function editRun(id: string, edits: ItemEdit[]): Promise<AgentRun |
     }
   }
   recomputeTotals(run);
-  run.checks = runChecks(run.items, run.budget_jod ?? 0, run.totals.parts_jod);
+  run.checks = runChecks(run.items, run.budget_jod ?? 0, run.totals.parts_jod, run.features ?? []);
   designOutputs(run);
   run.alternatives = alternativesFor(run.robot_type as RobotType, run.items);
   summarize(run);

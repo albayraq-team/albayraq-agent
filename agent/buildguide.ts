@@ -98,6 +98,7 @@ export function buildGuide(
   profile: BuilderProfile,
   hasPrintedParts: boolean,
   printHours: number,
+  features: string[] = [],
 ): BuildGuide {
   const drone = roleIs(items, 'flight_controller', 'props');
   const arm = family === 'arm';
@@ -150,7 +151,8 @@ export function buildGuide(
     if (roleIs(items, 'fingerprint')) { cal.push('سجّل البصمات بمثال enroll من مكتبة Adafruit Fingerprint'); calEn.push('enrol fingers with the enroll example of the Adafruit Fingerprint library'); }
     if (roleIs(items, 'rfid')) { cal.push('مرّر كل بطاقة، انسخ رقمها من الشاشة وحطه بـ ALLOWED_CARDS'); calEn.push('tap each card, copy its UID from the Serial Monitor into ALLOWED_CARDS'); }
     if (roleIs(items, 'keypad')) { cal.push('غيّر PIN_CODE لرقمك السري'); calEn.push('change PIN_CODE to your own code'); }
-    if (roleIs(items, 'wifi')) { cal.push('اكتب اسم الواي فاي وكلمة السر بأول الملف، وافتح العنوان اللي بيطلع على التلفون'); calEn.push('put your Wi-Fi name and password at the top of the file and open the address it prints on your phone'); }
+    if (features.includes('bluetooth') && robotType === 'smart_device') { cal.push('اعمل اقتران بين التلفون واللوحة بالبلوتوث، وافتح أي تطبيق Bluetooth Terminal لتشوف القراءات'); calEn.push('pair your phone with the board over Bluetooth and open any Bluetooth terminal app to see the readings'); }
+    if (features.includes('wifi')) { cal.push('اكتب اسم الواي فاي وكلمة السر بأول الملف، وافتح العنوان اللي بيطلع على التلفون'); calEn.push('put your Wi-Fi name and password at the top of the file and open the address it prints on your phone'); }
     if (roleIs(items, 'gsm')) { cal.push('حط رقم التلفون بـ ALERT_PHONE وتأكد إنه الشريحة فيها رصيد'); calEn.push('set ALERT_PHONE and make sure the SIM has credit'); }
     if (cal.length) add('المعايرة والإعداد', 'Calibrate and set up', `${cal.join('؛ ')}.`, `${calEn.join('; ')}.`);
     if (roleIs(items, 'relay', 'lock', 'pump', 'fan', 'stepper')) {

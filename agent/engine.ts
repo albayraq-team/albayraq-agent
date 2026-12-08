@@ -243,7 +243,7 @@ function droneChecks(items: QuoteItem[]): Check[] {
 }
 
 /** Run every compatibility check over the current parts list. */
-export function runChecks(items: QuoteItem[], budgetJod: number, totalJod: number): Check[] {
+export function runChecks(items: QuoteItem[], budgetJod: number, totalJod: number, features: string[] = []): Check[] {
   registerGuessedSpecs(items);
   const checks: Check[] = [];
   if (items.some((i) => i.role === 'flight_controller')) {
@@ -497,7 +497,7 @@ export function runChecks(items: QuoteItem[], budgetJod: number, totalJod: numbe
   if (ctrl) {
     for (const item of items) {
       const p = PERIPHERALS[item.model];
-      if (!p || item.model === 'WIFI-BUILTIN') continue;
+      if (!p) continue;
       if (p.requires === 'linux' && ctrl.family !== 'linux') {
         checks.push({
           id: `platform-${item.role}`,
@@ -714,18 +714,26 @@ export function runChecks(items: QuoteItem[], budgetJod: number, totalJod: numbe
       });
     }
   }
-  if (items.some((i) => i.model === 'WIFI-BUILTIN') && ctrl && ctrl.family !== 'esp32') {
-    checks.push({
-      id: 'wifi-controller',
-      category: 'platform',
-      status: 'fail',
-      refs: ['wifi', 'controller'],
-      title_en: 'Wi-Fi needs an ESP32',
-      title_ar: 'الواي فاي بدو ESP32',
-      detail_en: `${ctrl.label} has no Wi-Fi.`,
-      detail_ar: `${ctrl.label} ما فيها واي فاي.`,
-      fix: { action: 'swap', role: 'controller', to_model: 'ESP32-DEVKIT', auto: true },
-    });
+  // Wireless features come with the controller, so the board must have them
+  // (or, for Bluetooth, a module such as the HC-05 must be on the list).
+  if (ctrl) {
+    const hasBtModule = items.some((i) => i.model === 'HC-05' || i.model === 'HC-06' || i.model === 'HC-08');
+    const missing = features.filter((f) => !ctrl.builtin.includes(f as 'wifi' | 'bluetooth') && !(f === 'bluetooth' && hasBtModule));
+    if (missing.length) {
+      const names = missing.map((f) => (f === 'wifi' ? 'Wi-Fi' : 'Bluetooth'));
+      const namesAr = missing.map((f) => (f === 'wifi' ? 'واي فاي' : 'بلوتوث'));
+      checks.push({
+        id: 'wireless-controller',
+        category: 'platform',
+        status: 'fail',
+        refs: ['controller'],
+        title_en: `${ctrl.label} has no ${names.join(' or ')}`,
+        title_ar: `${ctrl.label} ما فيها ${namesAr.join(' ولا ')}`,
+        detail_en: `The project needs ${names.join(' and ')}. An ESP32 has both built in.`,
+        detail_ar: `المشروع بدو ${namesAr.join(' و')}. لوحة ESP32 فيها الاثنين جاهزين.`,
+        fix: { action: 'swap', role: 'controller', to_model: 'ESP32-DEVKIT', auto: true },
+      });
+    }
   }
 
   // 6c-bis. Two modules on one I²C address cannot both be read.
@@ -1214,7 +1222,7 @@ export function buildWiring(items: QuoteItem[]): Wiring | null {
 
   const unwired = items.filter(
     (i) =>
-      !['controller', 'battery', 'regulator', 'motor_driver', 'drive_motor', 'servo', 'chassis', 'frame_kit', 'power_supply', 'wiring_kit', 'lock', 'wifi'].includes(i.role) &&
+      !['controller', 'battery', 'regulator', 'motor_driver', 'drive_motor', 'servo', 'chassis', 'frame_kit', 'power_supply', 'wiring_kit', 'lock'].includes(i.role) &&
       !PERIPHERALS[i.model] &&
       !i.owned,
   );

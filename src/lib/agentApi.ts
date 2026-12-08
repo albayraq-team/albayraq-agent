@@ -85,6 +85,8 @@ export interface AgentRunView {
   robot_name: string;
   budget_jod: number | null;
   items: AgentItem[];
+  /** Wireless features the project uses; they come with the controller. */
+  features?: Array<'wifi' | 'bluetooth'>;
   removed: AgentItem[];
   alternatives: Record<string, Array<{ model: string; name: string; tier: string; catalog_price_jod: number }>>;
   checks: AgentCheck[];

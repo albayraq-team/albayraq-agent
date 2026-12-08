@@ -898,7 +898,6 @@ const PART_ROWS: CatalogPart[] = [
   p('gsm', 'communication', 'A7670 4G LTE Module', 'SIMCom', 'A7670', 24.0, 'balanced', { network: '4G LTE', interface: 'UART' }, 'SMS, calls and data on 4G networks.', 'Use the 5 V breakout version with its own regulator.'),
   p('rtc', 'sensor', 'DS3231 Real-Time Clock', 'Maxim', 'DS3231', 2.5, 'entry', { accuracy: '±2 ppm', bus: 'I²C' }, 'Keeps accurate time for schedules and logs.', 'Uses a CR2032 backup cell.'),
   p('sd_card', 'storage', 'Micro SD Card Module', 'Generic', 'SD-MODULE', 1.2, 'entry', { interface: 'SPI' }, 'Data logging to a memory card.', 'Format the card as FAT32.'),
-  p('wifi', 'communication', 'Built-in Wi-Fi (ESP32)', 'Espressif', 'WIFI-BUILTIN', 0.0, 'entry', { band: '2.4 GHz' }, 'Internet and phone dashboards through the ESP32.', 'Needs an ESP32 controller.'),
 
   // Power for projects that stay plugged in
   p('power_supply', 'power', '5 V 2 A USB Adapter + Cable', 'Generic', 'ADAPTER-5V-2A', 3.0, 'entry', { output: '5 V', current: '2 A' }, 'Clean power for projects that stay plugged in.', 'Use a good cable; thin cables drop voltage.'),
