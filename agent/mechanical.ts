@@ -74,6 +74,9 @@ const BOARDS: Record<string, BoardDim> = {
   DRV8833: { l: 18.5, w: 16, h: 4, holes: [], color: '#862e9c', src: 'typical breakout (header-mounted)' },
   BTS7960: { l: 50, w: 50, h: 22, holes: centred(43, 43), screw: 'M3', color: '#c92a2a', src: 'typical IBT-2 module' },
   MDD10A: { l: 84, w: 62, h: 18, holes: centred(76, 54), screw: 'M3', color: '#c92a2a', src: 'Cytron MDD10A user manual' },
+  'RELAY-1CH': { l: 50, w: 26, h: 19, holes: centred(44, 20), screw: 'M3', color: '#1864ab', src: 'typical 1-channel relay module (Ø3 mm corner holes)' },
+  'RELAY-2CH': { l: 50, w: 38, h: 19, holes: centred(44.5, 32.5), screw: 'M3', color: '#1864ab', src: 'typical 2-channel relay module' },
+  'RELAY-4CH': { l: 75, w: 55, h: 19, holes: centred(69.5, 49.5), screw: 'M3', color: '#1864ab', src: 'typical 4-channel relay module' },
   'LM2596-5V': { l: 43, w: 21, h: 14, holes: [[-15, -7.5], [15, 7.5]], screw: 'M3', color: '#1971c2', src: 'typical LM2596 module (two diagonal holes)' },
   MP1584: { l: 22, w: 17, h: 4, holes: [], color: '#1971c2', src: 'typical module (no holes)' },
   'UBEC-5V-5A': { l: 45, w: 28, h: 10, holes: [], color: '#212529', src: 'shrink-wrapped, cable ties' },
@@ -228,7 +231,7 @@ export interface FlatPart {
 }
 
 export interface MechanicalDesign {
-  family: 'wheeled-2wd' | 'wheeled-4wd' | 'arm' | 'deck';
+  family: 'wheeled-2wd' | 'wheeled-4wd' | 'arm' | 'deck' | 'enclosure';
   flat: FlatPart[];
   checks: DesignCheck[];
   analysis: DesignAnalysis | null;
@@ -1347,7 +1350,357 @@ function finish(
   };
 }
 
-export function designMechanical(type: RobotType, items: QuoteItem[]): MechanicalDesign {
+// ---------------------------------------------------------------------------
+// Enclosure for electronics projects that stay in one place
+// ---------------------------------------------------------------------------
+//
+// A printed box (floor, four walls with openings, corner posts) and a flat
+// lid. Boards that only need wires sit on the floor; parts that must see,
+// smell, show or be touched sit under the lid behind an opening sized to
+// them; distance sensors look through the front wall; anything outside the
+// box (probes, pumps, locks, strips) gets a cable hole. The laser-cut version
+// is the same floor and lid as two plates on four M3 spacers.
+
+type Cut =
+  | { shape: 'rect'; w: number; h: number }
+  | { shape: 'circle'; d: number }
+  | { shape: 'grill'; d: number }
+  | { shape: 'row'; n: number; d: number; pitch: number };
+
+interface EnclosurePart {
+  place: 'floor' | 'lid' | 'front' | 'cable';
+  l: number;
+  w: number;
+  h: number;
+  cut?: Cut;
+  /** Screw holes for the module, relative to its centre (lid modules). */
+  screws?: P2[];
+  color: string;
+}
+
+const ENCLOSURE_PARTS: Record<string, EnclosurePart> = {
+  // Lid: displays (window), sensors that need air or light, inputs.
+  'OLED-096': { place: 'lid', l: 27, w: 27, h: 4, cut: { shape: 'rect', w: 26, h: 15 }, screws: centred(23, 23), color: '#1864ab' },
+  'LCD1602-I2C': { place: 'lid', l: 80, w: 36, h: 20, cut: { shape: 'rect', w: 66, h: 18 }, screws: centred(75, 31), color: '#2b8a3e' },
+  'LCD2004-I2C': { place: 'lid', l: 98, w: 60, h: 20, cut: { shape: 'rect', w: 77, h: 26 }, screws: centred(93, 55), color: '#2b8a3e' },
+  TM1637: { place: 'lid', l: 42, w: 24, h: 10, cut: { shape: 'rect', w: 31, h: 13 }, screws: centred(38, 20), color: '#c92a2a' },
+  'TFT-28': { place: 'lid', l: 86, w: 50, h: 8, cut: { shape: 'rect', w: 60, h: 45 }, color: '#212529' },
+  MAX7219: { place: 'lid', l: 32, w: 32, h: 12, cut: { shape: 'rect', w: 32, h: 32 }, color: '#c92a2a' },
+  'MQ-2': { place: 'lid', l: 32, w: 22, h: 26, cut: { shape: 'circle', d: 20 }, color: '#495057' },
+  'MQ-135': { place: 'lid', l: 32, w: 22, h: 26, cut: { shape: 'circle', d: 20 }, color: '#495057' },
+  'MQ-7': { place: 'lid', l: 32, w: 22, h: 26, cut: { shape: 'circle', d: 20 }, color: '#495057' },
+  'MQ-3': { place: 'lid', l: 32, w: 22, h: 26, cut: { shape: 'circle', d: 20 }, color: '#495057' },
+  'MQ-4': { place: 'lid', l: 32, w: 22, h: 26, cut: { shape: 'circle', d: 20 }, color: '#495057' },
+  GP2Y1010: { place: 'lid', l: 46, w: 30, h: 18, cut: { shape: 'circle', d: 12 }, color: '#212529' },
+  'HC-SR501': { place: 'lid', l: 32, w: 24, h: 26, cut: { shape: 'circle', d: 23 }, color: '#f8f9fa' },
+  'LDR-MOD': { place: 'lid', l: 30, w: 14, h: 8, cut: { shape: 'circle', d: 6 }, color: '#1864ab' },
+  BH1750: { place: 'lid', l: 19, w: 14, h: 4, cut: { shape: 'circle', d: 8 }, color: '#1864ab' },
+  'GUVA-S12SD': { place: 'lid', l: 24, w: 18, h: 4, cut: { shape: 'circle', d: 8 }, color: '#1864ab' },
+  'KY-038': { place: 'lid', l: 34, w: 15, h: 10, cut: { shape: 'circle', d: 10 }, color: '#1864ab' },
+  MAX4466: { place: 'lid', l: 20, w: 14, h: 8, cut: { shape: 'circle', d: 8 }, color: '#5f3dc4' },
+  MAX30102: { place: 'lid', l: 14, w: 14, h: 4, cut: { shape: 'circle', d: 10 }, color: '#5f3dc4' },
+  'PULSE-SENSOR': { place: 'lid', l: 16, w: 16, h: 4, cut: { shape: 'circle', d: 16 }, color: '#2b8a3e' },
+  'BUZZER-ACTIVE': { place: 'lid', l: 25, w: 13, h: 12, cut: { shape: 'grill', d: 12 }, color: '#212529' },
+  'BUZZER-PASSIVE': { place: 'lid', l: 25, w: 13, h: 12, cut: { shape: 'grill', d: 12 }, color: '#212529' },
+  DFPLAYER: { place: 'lid', l: 40, w: 40, h: 18, cut: { shape: 'grill', d: 36 }, color: '#212529' },
+  'RGB-LED': { place: 'lid', l: 20, w: 15, h: 8, cut: { shape: 'circle', d: 6 }, color: '#f8f9fa' },
+  'BUTTONS-4': { place: 'lid', l: 64, w: 16, h: 12, cut: { shape: 'row', n: 4, d: 12.5, pitch: 16 }, color: '#212529' },
+  JOYSTICK: { place: 'lid', l: 34, w: 26, h: 30, cut: { shape: 'circle', d: 26 }, color: '#212529' },
+  'KY-040': { place: 'lid', l: 32, w: 19, h: 25, cut: { shape: 'circle', d: 7.5 }, color: '#212529' },
+  'IR-KIT': { place: 'lid', l: 20, w: 10, h: 8, cut: { shape: 'circle', d: 6 }, color: '#212529' },
+  AS608: { place: 'lid', l: 28, w: 20, h: 22, cut: { shape: 'rect', w: 20, h: 18 }, color: '#495057' },
+  'KEYPAD-4X4': { place: 'lid', l: 69, w: 77, h: 1, cut: { shape: 'rect', w: 22, h: 3 }, color: '#212529' },
+  TTP223: { place: 'lid', l: 24, w: 16, h: 4, color: '#c92a2a' }, // senses through 2 mm of plastic
+  RC522: { place: 'lid', l: 60, w: 40, h: 4, color: '#1864ab' }, // reads through the lid
+  // Front wall: distance sensors look out.
+  'HC-SR04': { place: 'front', l: 45, w: 20, h: 15, color: '#1c7ed6' },
+  'JSN-SR04T': { place: 'cable', l: 41, w: 28, h: 12, color: '#212529' },
+  TCS3200: { place: 'front', l: 33, w: 33, h: 12, color: '#212529' },
+  'ESP32-CAM': { place: 'front', l: 40, w: 27, h: 12, color: '#343a40' },
+  // Floor: wired only.
+  'RELAY-1CH': { place: 'floor', l: 50, w: 26, h: 19, color: '#1864ab' },
+  'RELAY-2CH': { place: 'floor', l: 50, w: 38, h: 19, color: '#1864ab' },
+  'RELAY-4CH': { place: 'floor', l: 75, w: 55, h: 19, color: '#1864ab' },
+  DS3231: { place: 'floor', l: 38, w: 22, h: 14, color: '#1864ab' },
+  'SD-MODULE': { place: 'floor', l: 42, w: 24, h: 5, color: '#1864ab' },
+  'HX711-5KG': { place: 'floor', l: 33, w: 20, h: 4, color: '#2b8a3e' },
+  'HX711-200KG': { place: 'floor', l: 33, w: 20, h: 4, color: '#2b8a3e' },
+  'NEO-6M': { place: 'floor', l: 36, w: 26, h: 10, color: '#1864ab' },
+  'NEO-M8N': { place: 'floor', l: 36, w: 26, h: 10, color: '#1864ab' },
+  SIM800L: { place: 'floor', l: 25, w: 23, h: 6, color: '#212529' },
+  A7670: { place: 'floor', l: 52, w: 35, h: 8, color: '#212529' },
+  'ACS712-20A': { place: 'floor', l: 31, w: 13, h: 10, color: '#c92a2a' },
+  INA219: { place: 'floor', l: 26, w: 23, h: 4, color: '#5f3dc4' },
+  DHT11: { place: 'floor', l: 28, w: 12, h: 10, color: '#1c7ed6' },
+  DHT22: { place: 'floor', l: 40, w: 23, h: 10, color: '#f8f9fa' },
+  BME280: { place: 'floor', l: 13, w: 11, h: 3, color: '#5f3dc4' },
+  'RCWL-0516': { place: 'floor', l: 36, w: 17, h: 4, color: '#1864ab' }, // sees through plastic
+  'SW-420': { place: 'floor', l: 32, w: 14, h: 8, color: '#1864ab' },
+  'STEPPER-28BYJ': { place: 'floor', l: 35, w: 32, h: 12, color: '#2b8a3e' }, // the ULN2003 board; motor is outside
+  'NEMA17-A4988': { place: 'floor', l: 20, w: 15, h: 12, color: '#5f3dc4' },
+  'VIBRO-COIN': { place: 'floor', l: 10, w: 10, h: 3, color: '#adb5bd' },
+  'LM2596-5V': { place: 'floor', l: 43, w: 21, h: 14, color: '#1971c2' },
+  MP1584: { place: 'floor', l: 22, w: 17, h: 4, color: '#1971c2' },
+  'FAN-5V': { place: 'front', l: 40, w: 40, h: 10, color: '#212529' },
+  // Outside the box: a cable hole each.
+  DS18B20: { place: 'cable', l: 0, w: 0, h: 0, color: '#212529' },
+  'SOIL-CAP': { place: 'cable', l: 0, w: 0, h: 0, color: '#212529' },
+  'SOIL-RES': { place: 'cable', l: 0, w: 0, h: 0, color: '#212529' },
+  'RAIN-FC37': { place: 'cable', l: 0, w: 0, h: 0, color: '#212529' },
+  'WATER-LEVEL': { place: 'cable', l: 0, w: 0, h: 0, color: '#212529' },
+  'FLOAT-SWITCH': { place: 'cable', l: 0, w: 0, h: 0, color: '#212529' },
+  'YF-S201': { place: 'cable', l: 0, w: 0, h: 0, color: '#212529' },
+  'PH-SENSOR': { place: 'cable', l: 43, w: 32, h: 10, color: '#2b8a3e' },
+  'TDS-SENSOR': { place: 'cable', l: 42, w: 32, h: 10, color: '#2b8a3e' },
+  'PUMP-5V': { place: 'cable', l: 0, w: 0, h: 0, color: '#212529' },
+  'PUMP-12V': { place: 'cable', l: 0, w: 0, h: 0, color: '#212529' },
+  'LOCK-12V': { place: 'cable', l: 0, w: 0, h: 0, color: '#212529' },
+  'WS2812B-1M': { place: 'cable', l: 0, w: 0, h: 0, color: '#212529' },
+  SG90: { place: 'cable', l: 0, w: 0, h: 0, color: '#212529' },
+  MG90S: { place: 'cable', l: 0, w: 0, h: 0, color: '#212529' },
+  MG996R: { place: 'cable', l: 0, w: 0, h: 0, color: '#212529' },
+};
+
+/** Where an item of the quote goes in the box (null: not in the box at all). */
+function enclosurePlace(item: QuoteItem): (EnclosurePart & { board?: BoardDim }) | null {
+  if (['power_supply', 'wiring_kit', 'wifi', 'chassis', 'regulator'].includes(item.role) && !ENCLOSURE_PARTS[item.model]) return null;
+  const known = ENCLOSURE_PARTS[item.model];
+  if (known) return known.place === 'floor' && BOARDS[item.model] ? { ...known, board: BOARDS[item.model] } : known;
+  const board = BOARDS[item.model] ?? (item.role === 'controller' && item.owned ? BOARDS.OWNED : undefined);
+  if (board) return { place: 'floor', l: board.l, w: board.w, h: board.h, color: board.color, board };
+  if (item.unverified) return { place: 'floor', l: 30, w: 20, h: 8, color: '#868e96' };
+  return null;
+}
+
+const WALL = 2.4;
+
+function cutHoles(cut: Cut | undefined, cx: number, cy: number): P2[][] {
+  if (!cut) return [];
+  switch (cut.shape) {
+    case 'rect':
+      return [roundedRect(cx - cut.w / 2, cy - cut.h / 2, cx + cut.w / 2, cy + cut.h / 2, 1)];
+    case 'circle':
+      return [circle(cx, cy, cut.d / 2, cut.d > 15 ? 32 : 18)];
+    case 'grill': {
+      // Hexagonal pattern of 2.5 mm holes inside the given diameter.
+      const out: P2[][] = [];
+      const step = 4.6;
+      for (let y = -cut.d / 2; y <= cut.d / 2; y += step * 0.866) {
+        const row = Math.round((y + cut.d / 2) / (step * 0.866));
+        for (let x = -cut.d / 2 + (row % 2 ? step / 2 : 0); x <= cut.d / 2; x += step) {
+          if (Math.hypot(x, y) <= cut.d / 2 - 1.25) out.push(circle(cx + x, cy + y, 1.25, 10));
+        }
+      }
+      return out;
+    }
+    case 'row':
+      return Array.from({ length: cut.n }, (_, k) => circle(cx + (k - (cut.n - 1) / 2) * cut.pitch, cy, cut.d / 2, 24));
+  }
+}
+
+function enclosureDesign(items: QuoteItem[], title: string): MechanicalDesign {
+  const floorParts: Array<Omit<Placed, 'x' | 'y'>> = [];
+  const lidParts: Array<{ item: QuoteItem; spec: EnclosurePart }> = [];
+  const frontParts: Array<{ item: QuoteItem; spec: EnclosurePart }> = [];
+  const cables: QuoteItem[] = [];
+  for (const item of items) {
+    const spec = enclosurePlace(item);
+    if (!spec) continue;
+    const n = Math.min(2, Math.max(1, item.quantity));
+    for (let k = 0; k < n; k += 1) {
+      if (spec.place === 'floor') {
+        const board: BoardDim = spec.board ?? { l: spec.l, w: spec.w, h: spec.h, holes: [], color: spec.color, src: 'typical module (fix with double-sided tape)' };
+        floorParts.push({ item, kind: 'board', l: board.l, w: board.w, h: board.h, board, color: board.color });
+      } else if (spec.place === 'lid') lidParts.push({ item, spec });
+      else if (spec.place === 'front') frontParts.push({ item, spec });
+      else cables.push(item);
+      if (spec.place === 'cable' && spec.l > 0) floorParts.push({ item, kind: 'board', l: spec.l, w: spec.w, h: spec.h, board: { l: spec.l, w: spec.w, h: spec.h, holes: [], color: spec.color, src: 'signal board of an outside probe' }, color: spec.color });
+      if (spec.place === 'cable') break;
+    }
+  }
+
+  // Inner size: floor packing, lid modules in one or two rows along the length,
+  // front sensors side by side across the width.
+  const span = (p: { spec: EnclosurePart }) => Math.max(p.spec.l, p.spec.cut && 'w' in p.spec.cut ? p.spec.cut.w : p.spec.cut && 'd' in p.spec.cut ? p.spec.cut.d : 0) + 8;
+  const oneRow = lidParts.reduce((s, p) => s + span(p), 0);
+  const lidRows = lidParts.length >= 2 && (oneRow > 120 || lidParts.length > 4) ? 2 : 1;
+  const perRow = Math.ceil(lidParts.length / lidRows);
+  const rowLen = Math.max(0, ...Array.from({ length: lidRows }, (_, r) => lidParts.slice(r * perRow, (r + 1) * perRow).reduce((s, p) => s + span(p), 0)));
+  const lidDepth = Math.max(0, ...lidParts.map((p) => p.spec.w)) + 10;
+  const frontW = frontParts.reduce((s, p) => s + p.spec.l + 8, 8);
+  const Wi = Math.max(60, frontW, lidRows * lidDepth + 8, Math.max(0, ...floorParts.map((p) => Math.min(p.l, p.w))) + 20);
+  const pk = packDeck(floorParts, Wi, 4, 5);
+  const frontReserve = frontParts.length ? Math.max(...frontParts.map((p) => p.spec.w)) + 4 : 0;
+  const Li = Math.max(70, pk.endX + 4 + frontReserve, rowLen + 2 * 4.2 + 12);
+  const floorTop = WALL;
+  const standoffH = 6;
+  const floorH = Math.max(0, ...pk.placed.map((p) => p.h)) + standoffH;
+  const lidH = Math.max(0, ...lidParts.map((p) => p.spec.h));
+  const Hi = Math.max(30, floorH + 4, lidH + 6, floorH + lidH * 0.6);
+  const Lo = Li + 2 * WALL;
+  const Wo = Wi + 2 * WALL;
+  const Ho = Hi + WALL; // floor plus walls; the lid sits on top
+  // Shift floor parts into box coordinates (x from the rear outer face).
+  for (const p of pk.placed) {
+    p.x += WALL;
+  }
+  const floorOutline = roundedRect(0, -Wo / 2, Lo, Wo / 2, 4);
+  const postR = 4.2;
+  const posts: P2[] = [[WALL + postR, -Wi / 2 + postR], [Lo - WALL - postR, -Wi / 2 + postR], [Lo - WALL - postR, Wi / 2 - postR], [WALL + postR, Wi / 2 - postR]];
+  // Corner posts are keep-out zones for board holes and tie slots.
+  const postZones = posts.map(([x, y]) => circle(x, y, postR + 0.5, 16));
+  const inner = roundedRect(WALL, -Wi / 2, Lo - WALL - frontReserve, Wi / 2, 2);
+  settleParts(pk.placed, inner, postZones, WALL + 2, Lo - WALL - frontReserve - 2, Wi / 2 - 7); // 7 mm leaves room for tie slots
+  const mounts = boardMounts(pk.placed);
+  const floorAll = cleanHoles(inner, [...postZones, ...mounts.holes]);
+  const floorHoles = floorAll.filter((h) => !postZones.includes(h));
+  const standoffs = keptStandoffs(mounts.standoffs, floorHoles);
+
+  // Lid: openings laid out in rows, screw holes at the posts.
+  const lidOutline = roundedRect(0, -Wo / 2, Lo, Wo / 2, 4);
+  const lidHoles: P2[][] = posts.map(([x, y]) => circle(x, y, HOLE_R, 14));
+  const lidPlaced: Array<{ item: QuoteItem; spec: EnclosurePart; x: number; y: number }> = [];
+  {
+    const rowsY = lidRows === 1 ? [0] : [-Wi / 4, Wi / 4];
+    lidParts.forEach((p, k) => {
+      const row = Math.floor(k / perRow);
+      const before = lidParts.slice(row * perRow, k).reduce((s, q) => s + span(q), 0);
+      const cx = WALL + 2 * 4.2 + 4 + before + span(p) / 2;
+      lidPlaced.push({ ...p, x: cx, y: rowsY[row] ?? 0 });
+    });
+  }
+  for (const p of lidPlaced) {
+    lidHoles.push(...cutHoles(p.spec.cut, p.x, p.y));
+    for (const [sx, sy] of p.spec.screws ?? []) lidHoles.push(circle(p.x + sx, p.y + sy, p.spec.l > 60 ? HOLE_R : 1.1, 12));
+  }
+  const lidKept = cleanHoles(lidOutline, lidHoles);
+
+
+  // Walls with openings. Front wall (x = Lo): distance sensors and fan; rear wall (x = 0): USB / DC, cable holes.
+  const wallMeshes: Mesh[] = [];
+  const frontHoles: P2[][] = []; // in the wall's (y, z) frame
+  {
+    let y = -Wi / 2 + 6;
+    const zc = floorTop + Math.max(18, Hi / 2);
+    for (const p of frontParts) {
+      const cy = y + p.spec.l / 2;
+      if (p.item.model === 'HC-SR04') frontHoles.push(circle(cy - 13, zc, 8.3, 28), circle(cy + 13, zc, 8.3, 28));
+      else if (p.item.model === 'FAN-5V') frontHoles.push(...cutHoles({ shape: 'grill', d: 36 }, cy, zc));
+      else if (p.item.model === 'ESP32-CAM') frontHoles.push(circle(cy, zc, 4.5, 18));
+      else frontHoles.push(circle(cy, zc, 7, 20));
+      y += p.spec.l + 8;
+    }
+  }
+  const rearHoles: P2[][] = [];
+  const ctrl = pk.placed.find((p) => p.item.role === 'controller');
+  const twelveV = items.some((i) => i.model === 'ADAPTER-12V-2A');
+  if (ctrl) {
+    // USB opening level with the controller's connector.
+    const zUsb = floorTop + standoffH + 6;
+    rearHoles.push(roundedRect(ctrl.y - 7, zUsb - 5.5, ctrl.y + 7, zUsb + 5.5, 1.5));
+  }
+  let cy = -Wi / 2 + 10;
+  if (twelveV) {
+    rearHoles.push(circle(cy, floorTop + Hi / 2, 4, 18)); // DC jack
+    cy += 14;
+  }
+  for (const c of cables) {
+    if (cy > Wi / 2 - 10) break;
+    if (ctrl && Math.abs(cy - ctrl.y) < 14) cy = ctrl.y + 16;
+    if (cy > Wi / 2 - 10) break;
+    rearHoles.push(circle(cy, floorTop + 10, 3.5, 16)); // cable hole for a probe or load
+    cy += 12;
+  }
+  // Side vents for gas, climate and anything that warms up.
+  const vents = items.some((i) => ['gas_sensor', 'dust_sensor', 'temp_sensor', 'relay', 'regulator', 'gsm'].includes(i.role));
+  const ventHoles: P2[][] = [];
+  if (vents) {
+    for (let x = WALL + 12; x + 3 < Lo - WALL - 12; x += 6) ventHoles.push(roundedRect(x, floorTop + Hi * 0.35, x + 2.4, floorTop + Hi * 0.8, 1.1));
+  }
+  // Rear and front walls span the full width (y), side walls fit between them.
+  wallMeshes.push(plateYZ(rect(-Wo / 2, 0, Wo / 2, Ho), cleanHoles(rect(-Wo / 2, 0, Wo / 2, Ho), rearHoles), 0, WALL));
+  wallMeshes.push(plateYZ(rect(-Wo / 2, 0, Wo / 2, Ho), cleanHoles(rect(-Wo / 2, 0, Wo / 2, Ho), frontHoles), Lo - WALL, WALL));
+  for (const side of [-1, 1] as const) {
+    const y0 = side === -1 ? -Wo / 2 : Wo / 2 - WALL;
+    wallMeshes.push(plateXZ(rect(WALL, 0, Lo - WALL, Ho), cleanHoles(rect(WALL, 0, Lo - WALL, Ho), ventHoles), y0, WALL));
+  }
+  const floorMesh = extrude(floorOutline, floorHoles, 0, floorTop);
+  const postMeshes = posts.map(([x, y]) => tube(x, y, floorTop, Ho, postR, 1.25, 18)); // M3 thread-forming screw pilot
+  const box = merge(floorMesh, ...wallMeshes, ...postMeshes, ...standoffs.map((s) => standoffMesh(s, floorTop)));
+  const lid = extrude(lidOutline, lidKept, 0, WALL);
+
+  const printed: PrintedPart[] = [
+    { name: 'Enclosure box', name_ar: 'العلبة', mesh: box, volume_cm3: volumeCm3(box) },
+    { name: 'Lid', name_ar: 'الغطا', mesh: lid, volume_cm3: volumeCm3(lid) },
+  ];
+
+  // Assembly: box, modules inside, lid lifted 40 mm so the inside shows.
+  const lift = Ho + 40;
+  const assembly: AssemblyPart[] = [
+    { name: 'Enclosure box', role: 'printed', color: '#FFCF94', printed: true, mesh: box },
+    { name: 'Lid', role: 'printed', color: '#FFCF94', printed: true, mesh: translate(lid, 0, 0, lift) },
+  ];
+  for (const p of pk.placed) {
+    const z0 = boardHolesWorld(p).length ? floorTop + standoffH : floorTop;
+    assembly.push(...moduleParts(p.item.name, p.item.role, p.item.model, p.x - p.l / 2, p.y - p.w / 2, z0, p.l, p.w, Math.min(p.h, Hi - 4), p.color));
+  }
+  for (const p of lidPlaced) {
+    assembly.push({ name: p.item.name, role: p.item.role, color: p.spec.color, printed: false, mesh: box3(p.x - p.spec.l / 2, p.y - p.spec.w / 2, lift - Math.min(p.spec.h, 8), p.x + p.spec.l / 2, p.y + p.spec.w / 2, lift) });
+    if (p.spec.cut?.shape === 'circle' && p.spec.cut.d >= 15) assembly.push({ name: p.item.name, role: p.item.role, color: p.item.model.startsWith('MQ') ? '#adb5bd' : '#f8f9fa', printed: false, mesh: cylinder(p.x, p.y, lift, lift + WALL + 4, p.spec.cut.d / 2 - 0.5, 24) });
+  }
+  {
+    let y = -Wi / 2 + 6;
+    for (const p of frontParts) {
+      assembly.push({ name: p.item.name, role: p.item.role, color: p.spec.color, printed: false, mesh: box3(Lo - WALL - p.spec.w, y, floorTop + 6, Lo - WALL - 1, y + p.spec.l, floorTop + 6 + Math.min(Hi - 8, 26)) });
+      y += p.spec.l + 8;
+    }
+  }
+
+  const flat: FlatPart[] = [
+    { id: 'enclosure_base', name: 'Base plate', name_ar: 'الصفيحة السفلية', quantity: 1, thickness_mm: 3, outline: floorOutline, shape: { kind: 'rounded_rect', x0: 0, y0: -Wo / 2, x1: Lo, y1: Wo / 2, r: 4 }, holes: cleanHoles(floorOutline, [...posts.map(([x, y]) => circle(x, y, HOLE_R, 14)), ...floorHoles]), standoffs: standoffs.map((s) => s.at), standoff_screws: standoffs.map((s) => s.screw), rails: [[0, -Wo / 2, Lo, -Wo / 2 + WALL, Ho], [0, Wo / 2 - WALL, Lo, Wo / 2, Ho], [0, -Wo / 2, WALL, Wo / 2, Ho], [Lo - WALL, -Wo / 2, Lo, Wo / 2, Ho]] },
+    { id: 'enclosure_lid', name: 'Lid', name_ar: 'الغطا', quantity: 1, thickness_mm: 3, outline: lidOutline, shape: { kind: 'rounded_rect', x0: 0, y0: -Wo / 2, x1: Lo, y1: Wo / 2, r: 4 }, holes: lidKept },
+  ];
+
+  const masses = [{ g: (volumeCm3(box) + volumeCm3(lid)) * 1.24 * 0.6, x: Lo / 2, y: 0 }, ...pk.placed.map((p) => ({ g: MASS_G[p.item.model] ?? 8, x: p.x, y: p.y }))];
+  const analysis = analyse(masses, 0, null, 0, null, false, [Math.round(Lo), Math.round(Wo)]);
+  const wanted = mounts.holes.length + lidHoles.length;
+  const kept = floorHoles.length + lidKept.length;
+  const checks = commonChecks(printed, wanted, kept, 0);
+  const openings = lidPlaced.filter((p) => p.spec.cut).length + frontParts.length;
+  checks.push({ id: 'openings', status: 'ok', label_en: 'Openings for what must see, sense or be touched', label_ar: 'فتحات للقطع اللي لازم تشوف أو تحس أو تنلمس', value_en: `${openings} opening(s) on the lid and front, ${cables.length} cable hole(s), USB${twelveV ? ' and DC jack' : ''} at the back`, value_ar: `${openings} فتحة بالغطا والواجهة، و${cables.length} فتحة أسلاك، ومدخل USB${twelveV ? ' وجاك كهربا' : ''} من ورا` });
+  if (items.some((i) => ['gas_sensor', 'dust_sensor', 'temp_sensor'].includes(i.role))) {
+    checks.push({ id: 'airflow', status: vents ? 'ok' : 'warn', label_en: 'Air reaches the sensors', label_ar: 'الهوا بيوصل للحساسات', value_en: vents ? `vent slots on both sides${lidParts.some((p) => p.item.role === 'gas_sensor') ? '; gas sensor head through the lid' : ''}` : 'no vents', value_ar: vents ? `فتحات تهوية على الجانبين${lidParts.some((p) => p.item.role === 'gas_sensor') ? '، ورأس حساس الغاز طالع من الغطا' : ''}` : 'ما في فتحات تهوية' });
+  }
+  checks.push({ id: 'fit', status: 'ok', label_en: 'Room inside', label_ar: 'المساحة جوّا', value_en: `${Li.toFixed(0)} × ${Wi.toFixed(0)} × ${Hi.toFixed(0)} mm inside; tallest floor part ${(floorH - standoffH).toFixed(0)} mm on ${standoffH} mm standoffs`, value_ar: `${Li.toFixed(0)} × ${Wi.toFixed(0)} × ${Hi.toFixed(0)} ملم من جوّا؛ أعلى قطعة ${(floorH - standoffH).toFixed(0)} ملم فوق أعمدة ${standoffH} ملم` });
+
+  return finish('enclosure', { length_mm: Lo, width_mm: Wo, thickness_mm: WALL }, 0, printed, assembly,
+    [
+      `${title}: ${Lo.toFixed(0)} × ${Wo.toFixed(0)} × ${(Ho + WALL).toFixed(0)} mm box with a screw-on lid (four M3 thread-forming screws into the corner posts).`,
+      lidPlaced.length ? `Lid openings: ${lidPlaced.map((p) => p.item.name).join(', ')}. Fix lid modules behind their opening with M2 screws or hot glue.` : 'Plain lid.',
+      frontParts.length ? `Front wall: ${frontParts.map((p) => p.item.name).join(', ')}.` : '',
+      `Back wall: USB opening for the board${twelveV ? ', a hole for the 12 V jack' : ''}${cables.length ? `, and ${cables.length} cable hole(s) for ${cables.map((c) => c.name).join(', ')}` : ''}.`,
+      vents ? 'Vent slots on both sides keep sensors in fresh air and the relay or regulator cool.' : '',
+      'Laser-cut version: the base and lid as two 3 mm plates held by four M3 spacers.',
+      'Check each module against these sizes before printing; module sizes vary between sellers.',
+    ].filter(Boolean),
+    [
+      `${title}: علبة ${Lo.toFixed(0)} × ${Wo.toFixed(0)} × ${(Ho + WALL).toFixed(0)} ملم بغطا بيتسكّر بأربع براغي M3 بالأعمدة اللي بالزوايا.`,
+      lidPlaced.length ? `فتحات الغطا: ${lidPlaced.map((p) => p.item.name).join('، ')}. ثبّت القطع ورا فتحاتها ببراغي M2 أو غراء حراري.` : 'غطا بدون فتحات.',
+      frontParts.length ? `الواجهة: ${frontParts.map((p) => p.item.name).join('، ')}.` : '',
+      `الجدار الخلفي: فتحة USB للوحة${twelveV ? '، وفتحة لجاك الـ 12 فولت' : ''}${cables.length ? `، و${cables.length} فتحة أسلاك لـ ${cables.map((c) => c.name).join('، ')}` : ''}.`,
+      vents ? 'فتحات تهوية على الجانبين عشان الحساسات تاخذ هوا والريليه والمنظم يضلوا باردين.' : '',
+      'نسخة الليزر: صفيحة تحت وصفيحة فوق 3 ملم مع أربع أعمدة M3 بالنص.',
+      'قيس كل موديول قبل الطباعة لأن المقاسات بتختلف بين البائعين.',
+    ].filter(Boolean),
+    flat, checks, analysis);
+}
+
+/** Axis-aligned box (alias kept short for the enclosure assembly). */
+const box3 = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => box(x0, y0, z0, x1, y1, z1);
+
+
+export function designMechanical(type: RobotType, items: QuoteItem[], title = 'Enclosure'): MechanicalDesign {
+  if (type === 'smart_device') return enclosureDesign(items, title);
   if (items.some((i) => i.role === 'flight_controller')) return deckDesign('drone', items);
   if (['robot_arm'].includes(type)) return armDesign(items);
   if (['hexapod', 'quadruped', 'humanoid', 'underwater_rov'].includes(type)) return deckDesign(type, items);

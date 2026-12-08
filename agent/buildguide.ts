@@ -158,9 +158,9 @@ export function buildGuide(
         'افصل الكهربا، وصّل القفل أو المضخة أو المروحة على الريليه ومصدرها، وجرّب. أي جهاز على كهربا 220 لازم يوصّله كهربائي جوّا علبة مسكّرة.',
         'Power off, connect the lock, pump or fan to the relay and its supply, then test. Anything on 220 V must be wired by an electrician inside a closed box.');
     }
-    add(hasPrintedParts ? 'اطبع صفيحة التركيب وركّب المشروع' : 'ثبّت المشروع', hasPrintedParts ? 'Print the mounting plate and install' : 'Install it',
-      hasPrintedParts ? 'اطبع ملف STL (من تبويب التصميم)، ثبّت اللوحات على الأعمدة، وحط المشروع بمكانه (الحساسات لبرّا، وحساس الغاز قريب من مصدر الغاز).' : 'ثبّت اللوحات بعلبة أو على الحيط، والحساسات باتجاه اللي بتقيسه.',
-      hasPrintedParts ? 'Print the STL from the design tab, screw the boards onto the standoffs, and install the project where it works (sensors facing out, gas sensor near the gas source).' : 'Fix the boards in a box or on a wall, sensors facing what they measure.');
+    add(hasPrintedParts ? 'اطبع العلبة وركّب المشروع جوّاها' : 'ثبّت المشروع', hasPrintedParts ? 'Print the box and move the project into it' : 'Install it',
+      hasPrintedParts ? 'اطبع ملف STL (العلبة والغطا) من تبويب التصميم. ثبّت اللوحات على الأعمدة بأرضية العلبة، والشاشة والحساسات ورا فتحاتها بالغطا ببراغي M2 أو غراء حراري، ومرّق الأسلاك الخارجية من الفتحات اللي ورا. سكّر الغطا بأربع براغي M3، وحط العلبة بمكانها (حساس الغاز قريب من مصدر الغاز، وحساس الحركة باتجاه المدخل).' : 'ثبّت اللوحات بعلبة أو على الحيط، والحساسات باتجاه اللي بتقيسه.',
+      hasPrintedParts ? 'Print the STL (box and lid) from the design tab. Screw the boards onto the floor standoffs, fix the screen and sensors behind their lid openings with M2 screws or hot glue, and run outside wires through the holes at the back. Close the lid with four M3 screws and place the box where it works (gas sensor near the gas source, motion sensor facing the entrance).' : 'Fix the boards in a box or on a wall, sensors facing what they measure.');
   }
 
   if (!device) {

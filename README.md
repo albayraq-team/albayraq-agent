@@ -133,8 +133,8 @@ Nothing breaks. Every outside call has a time limit and a fallback, and the quot
 | <img src="docs/images/checks.jpg" alt="Compatibility checks"> | <img src="docs/images/approved.jpg" alt="Approval and verification"> |
 | **Laser-cut sheet (DXF preview)** | **Build guide (build-it-myself mode)** |
 | <img src="docs/images/laser.jpg" alt="Laser-cut sheet with numbered pieces"> | <img src="docs/images/build.jpg" alt="Build guide with progress"> |
-| **On the phone** | |
-| <p align="center"><img src="docs/images/mobile.jpg" alt="Phone view" width="46%"></p> | |
+| **On the phone** | **Enclosure for an electronics project (gas alarm)** |
+| <p align="center"><img src="docs/images/mobile.jpg" alt="Phone view" width="46%"></p> | <img src="docs/images/enclosure.jpg" alt="Printed enclosure with lid openings for the screen, gas sensor and buzzer"> |
 
 ## 👥 Who is it for?
 
@@ -152,6 +152,7 @@ Nothing breaks. Every outside call has a time limit and a fallback, and the quot
 | 🔌 **Wiring** | A picture of the real parts with numbered wires, plus a schematic |
 | 💻 **Code** | Starter code for the board, the libraries to install, and how to upload |
 | 🖨️ **Chassis, three ways** | A 3-D printable **STL**, a laser-cut **DXF** sheet (3 mm acrylic or plywood), and an editable **OpenSCAD** file, plus an image of the expected robot |
+| 📦 **Enclosure for projects that stay in one place** | A printed box sized to the parts: boards on the floor, screen windows and sensor openings in the lid, distance sensors in the front wall, USB / DC and cable holes at the back, vents where sensors need air, four screw posts. Laser version: two plates on M3 spacers |
 | 📐 **Engineering check** | Every design is checked before you print: closed (watertight) mesh, fits a 220 × 220 mm printer (decks that are too long are split with a splice plate), holes clear of each other, weight and balance point, steepest ramp it can climb, top speed, sensor heights, and sumo class size. Board hole patterns and screw sizes (M2 / M2.5 / M3) come from the makers' drawings |
 | 🛠️ **Build guide** | Difficulty, time, tools, steps and safety, adapted to the builder |
 | 📁 **Package** | A printable quote and one ZIP that the agent re-checks after export |

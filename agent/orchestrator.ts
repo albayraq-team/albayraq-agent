@@ -695,7 +695,7 @@ function designOutputs(run: AgentRun) {
     run.code.toolchain = buildToolchain(run.wiring.family, run.code.libraries, run.code.filename.replace(/\.[^.]+$/, ''), run.items.find((i) => i.role === 'controller')?.model);
   }
   if (run.robot_type) {
-    const design = designMechanical(run.robot_type, run.items);
+    const design = designMechanical(run.robot_type, run.items, run.robot_name);
     designs.set(run.id, design);
     run.mechanical = {
       family: design.family,
