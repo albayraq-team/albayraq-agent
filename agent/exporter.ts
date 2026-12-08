@@ -45,7 +45,7 @@ export function quoteCsv(run: AgentRun): string {
   const rows: unknown[][] = [
     ['#', 'Role', 'Part', 'Model', 'Qty to buy', 'Unit JOD', 'Line JOD', 'Store', 'Price source', 'Stock', 'Link'],
   ];
-  run.items.forEach((item, idx) => {
+  run.items.filter((i) => !i.virtual).forEach((item, idx) => {
     rows.push([
       idx + 1,
       item.role,
@@ -122,6 +122,7 @@ export function reportHtml(run: AgentRun): string {
   const status = (s: string) => ({ pass: '✓', warn: '!', fail: '✗' })[s] ?? s;
   const statusColor = (s: string) => ({ pass: '#2b8a3e', warn: '#e67700', fail: '#c92a2a' })[s] ?? '#495057';
   const rows = run.items
+    .filter((i) => !i.virtual)
     .map(
       (i, idx) => `<tr><td>${idx + 1}</td><td><b>${escapeHtml(i.name)}</b><br><span class="muted">${escapeHtml(i.model)} · ${escapeHtml(i.role)}</span>${i.added_by_agent ? `<br><span class="agent">${escapeHtml(i.added_by_agent)}</span>` : ''}${i.unverified ? `<br><span class="agent" style="color:#b45309">⚠ مواصفات غير مؤكدة، طابقها مع الداتاشيت / specs not verified${i.datasheet ? ` · <a href="${escapeHtml(i.datasheet)}">datasheet</a>` : ''}</span>` : ''}</td><td class="num">${i.purchase_quantity}</td><td class="num">${i.unit_jod.toFixed(2)}</td><td class="num"><b>${i.line_jod.toFixed(2)}</b></td><td>${i.owned ? 'عند الزبون / owned' : i.offer ? `<a href="${escapeHtml(i.offer.product_url)}">${escapeHtml(i.offer.label)}</a>` : '—'}<br><span class="tag ${i.price_source}">${i.price_source === 'live' ? 'سعر مباشر / live' : i.price_source === 'owned' ? 'owned' : 'تقديري / estimate'}</span></td></tr>`,
     )
@@ -351,8 +352,9 @@ export function verifyPackage(run: AgentRun): VerifyResult {
       const cells = l.match(/("([^"]|"")*"|[^,]*)(,|$)/g)?.map((c) => c.replace(/,$/, '').replace(/^"|"$/g, '')) ?? [];
       return s + Number(cells[6] ?? 0);
     }, 0);
-    const ok = rows.length === run.items.length && Math.abs(sum - run.totals.parts_jod) < 0.02;
-    add(csv.name, ok, `${rows.length}/${run.items.length} parts, total ${sum.toFixed(2)} vs ${run.totals.parts_jod.toFixed(2)} JD`);
+    const listed = run.items.filter((i) => !i.virtual).length; // built-in features are not bought
+    const ok = rows.length === listed && Math.abs(sum - run.totals.parts_jod) < 0.02;
+    add(csv.name, ok, `${rows.length}/${listed} parts, total ${sum.toFixed(2)} vs ${run.totals.parts_jod.toFixed(2)} JD`);
   }
   const stl = byExt(/\.stl$/);
   if (stl) {

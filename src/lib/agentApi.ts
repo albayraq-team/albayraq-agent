@@ -22,6 +22,7 @@ export interface AgentItem {
   price_source: 'live' | 'estimate' | 'owned';
   added_by_agent?: string;
   unverified?: boolean;
+  virtual?: boolean;
   spec_source?: string;
   datasheet?: string | null;
   notes: string;

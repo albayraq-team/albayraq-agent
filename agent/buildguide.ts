@@ -257,7 +257,7 @@ export function buildGuide(
 
   const groups = new Map<string, ShoppingGroup>();
   for (const it of items) {
-    if (it.owned) continue;
+    if (it.owned || it.virtual) continue;
     const key = it.offer?.store ?? 'other';
     const g = groups.get(key) ?? { store: key, label: it.offer?.label ?? key, items: [], total_jod: 0 };
     g.items.push({ name: it.name, model: it.model, qty: it.purchase_quantity, line_jod: it.line_jod, url: it.offer?.product_url ?? null });

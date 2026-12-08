@@ -48,6 +48,8 @@ export interface QuoteItem {
   added_by_agent?: string;
   /** Set when a compatibility fix chose this part; budget fitting leaves it alone. */
   locked?: boolean;
+  /** Not bought: a feature built into another part (Wi-Fi on the ESP32). Hidden from lists and totals. */
+  virtual?: boolean;
   /** A part outside the verified catalog: its electrical spec is a guess. */
   unverified?: boolean;
   /** Guessed electrical spec for an unverified part (null: unknown, wire per datasheet). */

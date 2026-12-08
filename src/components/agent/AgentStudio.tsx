@@ -531,8 +531,8 @@ export function AgentStudio() {
 
   const summaryLine = run
     ? ar
-      ? `اختار ${run.items.length} قطع، فحص ${checks.length} شروط${fixes ? `، وصلّح ${fixes} ${fixes === 1 ? 'مشكلة' : 'مشاكل'} لحاله` : ''}${run.totals.live_priced ? `، و${run.totals.live_priced} أسعار مباشرة` : ''}.`
-      : `Picked ${run.items.length} parts, ran ${checks.length} checks${fixes ? `, fixed ${fixes} problem${fixes === 1 ? '' : 's'} on its own` : ''}${run.totals.live_priced ? `, ${run.totals.live_priced} live prices` : ''}.`
+      ? `اختار ${run.items.filter((i) => !i.virtual).length} قطع، فحص ${checks.length} شروط${fixes ? `، وصلّح ${fixes} ${fixes === 1 ? 'مشكلة' : 'مشاكل'} لحاله` : ''}${run.totals.live_priced ? `، و${run.totals.live_priced} أسعار مباشرة` : ''}.`
+      : `Picked ${run.items.filter((i) => !i.virtual).length} parts, ran ${checks.length} checks${fixes ? `, fixed ${fixes} problem${fixes === 1 ? '' : 's'} on its own` : ''}${run.totals.live_priced ? `, ${run.totals.live_priced} live prices` : ''}.`
     : '';
 
   // ---------------------------------------------------------------- input / streaming
@@ -663,7 +663,7 @@ export function AgentStudio() {
                 </div>
                 <div className="rounded-xl bg-white/[0.05] px-2 py-3">
                   <div className="text-[11px] text-faint">{ar ? 'القطع' : 'Parts'}</div>
-                  <div className="text-xl font-bold tabular-nums">{run.items.length}</div>
+                  <div className="text-xl font-bold tabular-nums">{run.items.filter((i) => !i.virtual).length}</div>
                   <div className="text-[10px] text-faint">{run.totals.live_priced ? `${run.totals.live_priced} ${t.live}` : t.estimate}</div>
                 </div>
                 <button type="button" onClick={() => setTab('checks')} className="rounded-xl bg-white/[0.05] px-2 py-3 hover:bg-white/[0.08] cursor-pointer">
@@ -790,7 +790,7 @@ export function AgentStudio() {
                 ) : null}
               </div>
               <div className="divide-y divide-white/[0.06] rounded-xl border border-white/10 bg-surface">
-                {run.items.map((item) => {
+                {run.items.filter((item) => !item.virtual).map((item) => {
                   const edit = edits[item.id];
                   const removed = edit?.remove;
                   return (

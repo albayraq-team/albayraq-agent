@@ -413,6 +413,8 @@ function itemFromCatalog(part: CatalogPart, role: string, quantity: number): Quo
     offer: null,
     offers: [],
     price_source: 'estimate',
+    // Only features built into another part are virtual; customer-owned parts stay on the list.
+    ...(part.priceJod === 0 && part.manufacturer !== 'Already owned' && part.model !== 'OWNED' ? { virtual: true, purchase_quantity: 0 } : {}),
   };
 }
 
@@ -426,12 +428,18 @@ function recomputeTotals(run: AgentRun) {
     budget_jod: run.budget_jod ?? 0,
     headroom_jod: round((run.budget_jod ?? 0) - parts, 2),
     live_priced: run.items.filter((i) => i.price_source === 'live').length,
-    estimated: run.items.filter((i) => i.price_source === 'estimate').length,
+    estimated: run.items.filter((i) => i.price_source === 'estimate' && !i.virtual).length,
     owned: run.items.filter((i) => i.owned).length,
   };
 }
 
 async function priceItem(item: QuoteItem, stores: StoreName[]) {
+  if (item.virtual) {
+    item.unit_jod = 0;
+    item.offer = null;
+    item.offers = [];
+    return { live: 0, errors: [] as string[] };
+  }
   if (item.owned || item.purchase_quantity === 0) {
     item.unit_jod = 0;
     item.price_source = 'owned';
@@ -515,8 +523,9 @@ function summarize(run: AgentRun) {
   const fails = run.checks.filter((c) => c.status === 'fail');
   const warns = run.checks.filter((c) => c.status === 'warn');
   const over = run.totals.parts_jod > (run.budget_jod ?? 0);
-  run.summary_ar = `${run.robot_type === 'smart_device' && run.robot_label ? run.robot_label : robotLabel(run.robot_type, 'ar')}: ${run.items.length} قطعة بمجموع ${run.totals.parts_jod.toFixed(2)} دينار من ميزانية ${run.budget_jod} دينار${over ? ' — أعلى من الميزانية' : ''}. ${run.totals.live_priced ? `${run.totals.live_priced} أسعار مباشرة من المتاجر و${run.totals.estimated} تقديرية.` : 'الأسعار تقديرية على مستوى المتاجر المحلية، مع رابط لكل قطعة.'} الفحوصات: ${run.checks.length - fails.length - warns.length} ناجحة، ${warns.length} تنبيه، ${fails.length} فشل. ${run.mode === 'maker' ? 'راجع القائمة واعتمدها قبل ما تنزّل الملفات.' : 'بانتظار موافقة صاحب المحل قبل أي تصدير.'}`;
-  run.summary_en = `${run.robot_type === 'smart_device' ? run.robot_name : run.robot_label}: ${run.items.length} parts, ${run.totals.parts_jod.toFixed(2)} JD of a ${run.budget_jod} JD budget${over ? ' (over budget)' : ''}. ${run.totals.live_priced ? `${run.totals.live_priced} live prices, ${run.totals.estimated} estimates.` : 'Prices are local-store estimates, with a link for each part.'} Checks: ${run.checks.length - fails.length - warns.length} pass, ${warns.length} warnings, ${fails.length} failures. ${run.mode === 'maker' ? 'Review the list and approve it before downloading the files.' : "Waiting for the owner's approval before any export."}`;
+  const partCount = run.items.filter((i) => !i.virtual).length;
+  run.summary_ar = `${run.robot_type === 'smart_device' && run.robot_label ? run.robot_label : robotLabel(run.robot_type, 'ar')}: ${partCount} قطعة بمجموع ${run.totals.parts_jod.toFixed(2)} دينار من ميزانية ${run.budget_jod} دينار${over ? ' — أعلى من الميزانية' : ''}. ${run.totals.live_priced ? `${run.totals.live_priced} أسعار مباشرة من المتاجر و${run.totals.estimated} تقديرية.` : 'الأسعار تقديرية على مستوى المتاجر المحلية، مع رابط لكل قطعة.'} الفحوصات: ${run.checks.length - fails.length - warns.length} ناجحة، ${warns.length} تنبيه، ${fails.length} فشل. ${run.mode === 'maker' ? 'راجع القائمة واعتمدها قبل ما تنزّل الملفات.' : 'بانتظار موافقة صاحب المحل قبل أي تصدير.'}`;
+  run.summary_en = `${run.robot_type === 'smart_device' ? run.robot_name : run.robot_label}: ${partCount} parts, ${run.totals.parts_jod.toFixed(2)} JD of a ${run.budget_jod} JD budget${over ? ' (over budget)' : ''}. ${run.totals.live_priced ? `${run.totals.live_priced} live prices, ${run.totals.estimated} estimates.` : 'Prices are local-store estimates, with a link for each part.'} Checks: ${run.checks.length - fails.length - warns.length} pass, ${warns.length} warnings, ${fails.length} failures. ${run.mode === 'maker' ? 'Review the list and approve it before downloading the files.' : "Waiting for the owner's approval before any export."}`;
 }
 
 // ---------------------------------------------------------------------------
