@@ -11,7 +11,7 @@ import { customerQuote, getDesign, recordVerification, type AgentRun } from './o
 import { chassisStl } from './mechanical.ts';
 import { checkMesh, parseStl } from './geometry.ts';
 import { renderWiringSvg } from './wiringview.ts';
-import { renderAssemblySvg } from './render.ts';
+import { renderAssemblySvg, renderAssemblyPng } from './render.ts';
 import { librariesMarkdown } from './libraries.ts';
 import { robotLabel } from '../src/lib/labels.ts';
 import type { Connection, Wiring } from './engine.ts';
@@ -97,6 +97,13 @@ export function robotRenderSvg(run: AgentRun, size: { width?: number; height?: n
     title: run.robot_type === 'smart_device' && run.robot_label ? `${run.robot_label} · ${run.robot_name}` : `${robotLabel(run.robot_type, 'ar')} · ${robotLabel(run.robot_type, 'en')}`,
     subtitle: `${design.plate.length_mm} × ${design.plate.width_mm} mm ${design.family === 'enclosure' ? 'box' : 'deck'} · ${run.items.length} parts · ${run.totals.parts_jod.toFixed(2)} JD`,
   });
+}
+
+/** High-resolution picture (PNG, 2400 × 1600) of the assembled robot or device. */
+export function robotRenderPng(run: AgentRun): Buffer | null {
+  const design = getDesign(run.id);
+  if (!design) return null;
+  return renderAssemblyPng(design, { width: 2400, height: 1600 }, `${run.id}:${run.trace.length}`);
 }
 
 /** Pin-level schematic with numbered, colour-coded wires (see wiringview.ts). */
@@ -269,8 +276,8 @@ export function buildExport(run: AgentRun, kind: ExportKind): ExportFile | null 
       return design?.flat.length ? { filename: `${base}-chassis.scad`, contentType: 'text/plain; charset=utf-8', body: Buffer.from(chassisScad(run.robot_name, design), 'utf8') } : null;
     }
     case 'robot-render': {
-      const svg = robotRenderSvg(run);
-      return svg ? { filename: `${base}-robot.svg`, contentType: 'image/svg+xml; charset=utf-8', body: Buffer.from(svg, 'utf8') } : null;
+      const png = robotRenderPng(run);
+      return png ? { filename: `${base}-picture.png`, contentType: 'image/png', body: png } : null;
     }
     case 'report-html':
       return { filename: `${base}-cost-report.html`, contentType: 'text/html; charset=utf-8', body: Buffer.from(reportHtml(run), 'utf8') };
@@ -383,6 +390,13 @@ export function verifyPackage(run: AgentRun): VerifyResult {
     const wantMods = design.flat.length;
     const ok = sc.balanced && sc.modules_defined.length === wantMods && sc.modules_called.length === wantMods && ['thickness', 'm3_hole', 'extra_length'].every((p) => sc.parameters.includes(p));
     add(scad.name, ok, `${sc.modules_called.length}/${wantMods} parts, ${sc.parameters.length} editable parameters, ${sc.m3_holes} M3 holes`);
+  }
+  const pic = byExt(/-picture\.png$/);
+  if (pic) {
+    const sig = pic.data.subarray(0, 8).toString('hex') === '89504e470d0a1a0a';
+    const w = sig ? pic.data.readUInt32BE(16) : 0;
+    const h = sig ? pic.data.readUInt32BE(20) : 0;
+    add(pic.name, sig && w >= 1200 && h >= 800, `PNG ${w} × ${h}`);
   }
   const code = entries.find((x) => /\.(ino|py|txt)$/.test(x.name) && x.name !== 'README.txt');
   if (code && run.wiring) {

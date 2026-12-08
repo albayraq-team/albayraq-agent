@@ -35,7 +35,7 @@ import {
   updateShop,
   updateProfile,
 } from './agent/orchestrator.ts';
-import { EXPORT_KINDS, buildExport, robotRenderSvg, verifyPackage, type ExportKind } from './agent/exporter.ts';
+import { EXPORT_KINDS, buildExport, robotRenderPng, verifyPackage, type ExportKind } from './agent/exporter.ts';
 import { laserPreviewSvg } from './agent/cad.ts';
 import { assemblyForViewer } from './agent/mechanical.ts';
 import { DEFAULT_AGENT_STORES, LIVE_STORES, mouserEnabled, probeStore, searchMouser, searchPart } from './agent/stores.ts';
@@ -1509,10 +1509,11 @@ async function startServer() {
   app.get('/api/v1/agent/runs/:id/preview/robot-render', (req, res) => {
     const run = getRun(req.params.id);
     if (!run) return res.status(404).json({ detail: 'Run not found' });
-    const svg = robotRenderSvg(run);
-    if (!svg) return res.status(404).json({ detail: 'No mechanical design for this run' });
-    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
-    return res.send(svg);
+    const png = robotRenderPng(run);
+    if (!png) return res.status(404).json({ detail: 'No mechanical design for this run' });
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    return res.send(png);
   });
 
   // Laser-cut sheet preview (the DXF itself is an export and waits for approval).

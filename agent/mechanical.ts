@@ -1729,7 +1729,7 @@ export function chassisStl(name: string, design: MechanicalDesign): string {
 
 /** Compact assembly for the browser viewer: flat triangle arrays per part. */
 export function assemblyForViewer(design: MechanicalDesign) {
-  const round = (n: number) => Math.round(n * 10) / 10;
+  const round = (n: number) => Math.round(n * 100) / 100; // 0.01 mm keeps thin triangles the right way up
   return design.assembly.map((p) => ({
     name: p.name,
     role: p.role,
