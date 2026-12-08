@@ -146,6 +146,7 @@ Nothing breaks. Every outside call has a time limit and a fallback, and the quot
 | | |
 |---|---|
 | 🧩 **Any electronics project** | Robots, and also alarms, sensors, access control, smart home, IoT, health, farming and measurement: the request is split into **functions** (what it senses, how it tells you, what it switches) and each function gets a part from a catalog of **188 modules** with full electrical specs |
+| 🏷️ **Parts you name** | Name a model and the agent uses it: catalog models (`DHT22`, `ESP32`) are honoured; anything else (`SCD30`, `MLX90614`, `HC-12`) joins the quote as **specs not verified**, wired from a datasheet-based guess, flagged in the checks, the parts list and the report |
 | 🧾 **Parts list** | Prices, store links, and a *live* or *estimate* label on each part |
 | 🔍 **Checks** | Voltage, current, signal levels, pins, budget, and the fixes the agent made |
 | 🔌 **Wiring** | A picture of the real parts with numbered wires, plus a schematic |

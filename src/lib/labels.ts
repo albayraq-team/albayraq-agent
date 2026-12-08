@@ -102,6 +102,7 @@ export const ROLE_LABELS: Record<string, { ar: string; en: string }> = {
   wifi: { ar: 'الواي فاي', en: 'Wi-Fi' },
   power_supply: { ar: 'مصدر الكهربا', en: 'Power supply' },
   wiring_kit: { ar: 'بريدبورد وأسلاك', en: 'Breadboard & wires' },
+  custom_part: { ar: 'قطعة من خارج الكتالوج', en: 'Part outside the catalog' },
 };
 
 export function roleLabel(role: string, lang: 'ar' | 'en'): string {

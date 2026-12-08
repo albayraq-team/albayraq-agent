@@ -345,3 +345,44 @@ export function cellsOf(batteryModel: string): number | null {
   const m = batteryModel.match(/^(\d)S-/);
   return m ? Number(m[1]) : batteryModel === 'BAT-18650-2S' ? 2 : null;
 }
+
+/** A cautious electrical spec for a part outside the catalog, from its interface and supply. */
+export function guessSpec(iface: string, supplyV: number | null): PeripheralSpec | null {
+  const low = supplyV !== null && supplyV > 0 && supplyV < 4.5;
+  const base = { supply_v: (low ? [3.0, 3.6] : [4.5, 5.5]) as [number, number], current_ma: 50, output_logic_v: low ? 3.3 : null, input_max_v: low ? 3.6 : null };
+  switch (iface) {
+    case 'i2c':
+      return { ...base, output_logic_v: 3.3, input_max_v: 5.5, iface: 'i2c', signals: I2C };
+    case 'uart':
+      return { ...base, output_logic_v: 3.3, input_max_v: low ? 3.6 : 5.5, iface: 'uart', signals: [{ name: 'TX', kind: 'uart_rx' }, { name: 'RX', kind: 'uart_tx' }] };
+    case 'spi':
+      return { ...base, iface: 'spi', signals: [{ name: 'CS', kind: 'digital_out' }] };
+    case 'analog':
+      return { ...base, iface: 'analog', signals: [{ name: 'AO', kind: 'analog' }] };
+    case 'digital_in':
+      return { ...base, iface: 'digital', signals: [{ name: 'OUT', kind: 'digital_in' }] };
+    case 'digital_out':
+      return { ...base, iface: 'digital', signals: [{ name: 'IN', kind: 'digital_out' }] };
+    case 'pwm':
+      return { ...base, iface: 'pwm', signals: [{ name: 'IN', kind: 'pwm' }] };
+    default:
+      return null;
+  }
+}
+
+/** I²C addresses of catalog modules, and how to move each one when two clash. */
+export const I2C_ADDR: Record<string, { addr: number[]; move_en: string; move_ar: string }> = {
+  'OLED-096': { addr: [0x3c], move_en: 'some boards have a 0x3D solder jumper on the back', move_ar: 'بعض اللوحات فيها جمبر لحام لـ 0x3D من ورا' },
+  'LCD1602-I2C': { addr: [0x27], move_en: 'bridge A0–A2 on the backpack (0x20–0x26)', move_ar: 'وصّل جمبرات A0–A2 على لوحة الـ I2C (‏0x20–0x26)' },
+  'LCD2004-I2C': { addr: [0x27], move_en: 'bridge A0–A2 on the backpack (0x20–0x26)', move_ar: 'وصّل جمبرات A0–A2 على لوحة الـ I2C (‏0x20–0x26)' },
+  BME280: { addr: [0x76], move_en: 'tie SDO to VCC for 0x77', move_ar: 'وصّل SDO على VCC عشان يصير 0x77' },
+  BH1750: { addr: [0x23], move_en: 'tie ADDR to VCC for 0x5C', move_ar: 'وصّل ADDR على VCC عشان يصير 0x5C' },
+  MAX30102: { addr: [0x57], move_en: 'fixed address: drop or move the other part', move_ar: 'عنوانه ثابت: غيّر عنوان القطعة الثانية' },
+  INA219: { addr: [0x40], move_en: 'bridge A0 for 0x41', move_ar: 'وصّل جمبر A0 عشان يصير 0x41' },
+  DS3231: { addr: [0x68, 0x57], move_en: 'clock is fixed at 0x68; its EEPROM at 0x57 can move with A0–A2', move_ar: 'الساعة ثابتة على 0x68، والذاكرة اللي معها 0x57 بتتغير بجمبرات A0–A2' },
+  MPU6050: { addr: [0x68], move_en: 'tie AD0 to VCC for 0x69', move_ar: 'وصّل AD0 على VCC عشان يصير 0x69' },
+  MPU9250: { addr: [0x68], move_en: 'tie AD0 to VCC for 0x69', move_ar: 'وصّل AD0 على VCC عشان يصير 0x69' },
+  BNO085: { addr: [0x4a], move_en: 'tie DI to VCC for 0x4B', move_ar: 'وصّل DI على VCC عشان يصير 0x4B' },
+  VL53L0X: { addr: [0x29], move_en: 'set a new address in code at start-up using XSHUT', move_ar: 'غيّر العنوان بالكود عند التشغيل باستخدام XSHUT' },
+  PCA9685: { addr: [0x40], move_en: 'bridge A0 for 0x41', move_ar: 'وصّل جمبر A0 عشان يصير 0x41' },
+};

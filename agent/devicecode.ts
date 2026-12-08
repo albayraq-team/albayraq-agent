@@ -60,12 +60,13 @@ export function deviceCode(projectName: string, items: QuoteItem[], wiring: Wiri
   const uartItems = items.filter((i) => PERIPHERALS[i.model]?.iface === 'uart' && !(i.model === 'HC-05' && esp32));
   const ports = new Map<string, string>(); // model → port variable
   const uartBaud = (model: string) => (model === 'AS608' ? 57600 : ['NEO-6M', 'NEO-M8N', 'DFPLAYER'].includes(model) ? 9600 : 115200);
+  const baudFor = (item: QuoteItem) => (item.unverified ? 9600 : uartBaud(item.model)); // most modules ship at 9600
   uartItems.slice(0, 2).forEach((item, k) => {
     const rx = pin(k ? 'UART2_RX' : 'UART_RX');
     const tx = pin(k ? 'UART2_TX' : 'UART_TX');
     if (!rx || !tx) return;
     const name = k ? 'modSerial2' : 'modSerial';
-    const baud = uartBaud(item.model);
+    const baud = baudFor(item);
     const selfBegins = item.model === 'AS608'; // finger.begin() opens the port
     if (f === 'avr') {
       lib('#include <SoftwareSerial.h>', 'SoftwareSerial (built in)');
@@ -281,6 +282,38 @@ export function deviceCode(projectName: string, items: QuoteItem[], wiring: Wiri
       if (gp) b.read.push(`  while (${gp}.available()) gps.encode(${gp}.read());\n  if (gps.location.isValid()) { lat = gps.location.lat(); lng = gps.location.lng(); }`);
       else b.read.push('  // GPS: wire it to a second serial port, then feed gps.encode() from it.');
       b.show.push(['Lat', 'lat', ''], ['Lng', 'lng', '']);
+    }
+  }
+
+  // ---- Parts outside the verified catalog: generic reads, clearly marked -----
+  for (const item of items.filter((i) => i.unverified)) {
+    const tag = item.model.replace(/[^A-Za-z0-9]/g, '_').toUpperCase();
+    const key = tag;
+    const iface = item.spec_guess?.iface ?? 'unknown';
+    b.decls.push(`// ${item.name}: NOT in the verified catalog. Wired as ${iface.toUpperCase()} from ${item.spec_source ?? 'a guess'}; check its datasheet${item.datasheet ? ` (${item.datasheet})` : ''}.`);
+    const ao = pin(`${key}_AO`);
+    const din = pin(`${key}_OUT`);
+    const dout = pin(`${key}_IN`);
+    if (ao) {
+      b.decls.push(`const int ${tag}_PIN = ${ao};\nint ${tag.toLowerCase()} = 0;`);
+      b.read.push(`  ${tag.toLowerCase()} = analogRead(${tag}_PIN); // raw reading; convert using the datasheet`);
+      b.show.push([item.model, tag.toLowerCase(), '']);
+    } else if (din) {
+      b.decls.push(`const int ${tag}_PIN = ${din};\nbool ${tag.toLowerCase()} = false;`);
+      b.setup.push(`  pinMode(${tag}_PIN, INPUT);`);
+      b.read.push(`  ${tag.toLowerCase()} = digitalRead(${tag}_PIN);`);
+      b.show.push([item.model, tag.toLowerCase(), '']);
+    } else if (dout) {
+      b.decls.push(`const int ${tag}_PIN = ${dout};`);
+      b.setup.push(`  pinMode(${tag}_PIN, OUTPUT);`);
+    } else if (iface === 'i2c') {
+      wire();
+      b.setup.push(`  // ${item.model}: install its library (search "${item.model}" in Library Manager) and start it here; it shares SDA/SCL.`);
+    } else if (iface === 'uart') {
+      const port = onPort(item.model);
+      b.setup.push(`  // ${item.model}: talks over ${port ?? 'a serial port'}; send its commands from the datasheet${port ? ` with ${port}.print(...)` : ''}.`);
+    } else {
+      b.setup.push(`  // ${item.model}: interface unknown, so it is not wired; follow its datasheet.`);
     }
   }
 

@@ -72,7 +72,8 @@ orders, pays or contacts anyone.
 
 **Worked**
 - Any electronics project, not only robots: requests are split into functions (sense gas, show a reading, switch a lock…) mapped to parts; dependencies are added automatically (a 12 V lock brings a relay, 12 V adapter and 5 V buck; Wi-Fi brings an ESP32; two serial modules bring a board with two UARTs).
-- Dialect intake: 27 Jordanian-Arabic scenarios (15 robots, 12 electronics projects) + 12 unseen inputs pass end to end (`npm run test:agent`), including asking for a missing budget, refusing non-electronics requests and declining harmful devices (jammers, stun guns).
+- Open catalog: parts the request names outside the 188 verified modules are added as *specs not verified*, with a guessed interface (datasheet table or Gemini), a Mouser datasheet link when found, a warning check and an unverified badge; I²C address clashes are detected with the jumper that fixes each.
+- Dialect intake: 29 Jordanian-Arabic scenarios (15 robots, 14 electronics projects) + 14 unseen inputs pass end to end (`npm run test:agent`), including asking for a missing budget, refusing non-electronics requests and declining harmful devices (jammers, stun guns).
 - Automatic fixes, e.g. swapping a 4×AA pack for 2×18650 when the 5 V regulator would drop out; one fix per round, power first, stopped oscillation.
 - Live Mouser prices and stock, and the live USD→JOD rate.
 - Pin-level wiring drawn two ways (schematic + picture of the real modules), code from the same pin map, the chassis three ways (STL to print, DXF to laser-cut, OpenSCAD to edit), build guide adapted to experience, soldering iron and age.

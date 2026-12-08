@@ -18,6 +18,7 @@ import {
   MOTORS,
   PERIPHERALS,
   POWER_SUPPLIES,
+  I2C_ADDR,
   REGULATORS,
   SERVOS,
   pinPools,
@@ -47,6 +48,13 @@ export interface QuoteItem {
   added_by_agent?: string;
   /** Set when a compatibility fix chose this part; budget fitting leaves it alone. */
   locked?: boolean;
+  /** A part outside the verified catalog: its electrical spec is a guess. */
+  unverified?: boolean;
+  /** Guessed electrical spec for an unverified part (null: unknown, wire per datasheet). */
+  spec_guess?: import('./specs.ts').PeripheralSpec | null;
+  /** Where the guess came from, for the owner. */
+  spec_source?: string;
+  datasheet?: string | null;
 }
 
 export type CheckStatus = 'pass' | 'warn' | 'fail';
@@ -104,6 +112,11 @@ export interface Wiring {
 }
 
 const fmt = (n: number, digits = 1) => Number(n.toFixed(digits)).toString();
+
+/** Make an unverified part's guessed spec visible to the checks and the wiring. */
+export function registerGuessedSpecs(items: QuoteItem[]) {
+  for (const i of items) if (i.unverified && i.spec_guess && !PERIPHERALS[i.model]) PERIPHERALS[i.model] = i.spec_guess;
+}
 
 export function controllerSpecFor(items: QuoteItem[]): ControllerSpec | null {
   const ctrl = items.find((i) => i.role === 'controller' || i.role === 'flight_controller');
@@ -229,6 +242,7 @@ function droneChecks(items: QuoteItem[]): Check[] {
 
 /** Run every compatibility check over the current parts list. */
 export function runChecks(items: QuoteItem[], budgetJod: number, totalJod: number): Check[] {
+  registerGuessedSpecs(items);
   const checks: Check[] = [];
   if (items.some((i) => i.role === 'flight_controller')) {
     checks.push(...droneChecks(items));
@@ -712,6 +726,51 @@ export function runChecks(items: QuoteItem[], budgetJod: number, totalJod: numbe
     });
   }
 
+  // 6c-bis. Two modules on one I²C address cannot both be read.
+  const onBus: Array<{ item: QuoteItem; addr: number }> = [];
+  for (const item of items) {
+    const a = I2C_ADDR[item.model];
+    if (!a) continue;
+    for (let q = 0; q < Math.max(1, item.quantity); q += 1) for (const addr of a.addr) onBus.push({ item, addr });
+  }
+  const clashes = new Map<number, QuoteItem[]>();
+  for (const { item, addr } of onBus) clashes.set(addr, [...(clashes.get(addr) ?? []), item]);
+  for (const [addr, list] of clashes) {
+    if (list.length < 2) continue;
+    const hex = `0x${addr.toString(16).toUpperCase()}`;
+    const names = [...new Set(list.map((i) => i.name))];
+    const mover = list.find((i) => !I2C_ADDR[i.model].move_en.startsWith('fixed')) ?? list[0];
+    checks.push({
+      id: `i2c-${hex}`,
+      category: 'pins',
+      status: 'warn',
+      refs: [...new Set(list.map((i) => i.role))],
+      title_en: `Two parts on I²C address ${hex}`,
+      title_ar: `قطعتين على نفس عنوان I²C ‏${hex}`,
+      detail_en: `${names.join(' and ')}${names.length === 1 ? ' ×2' : ''} share ${hex}. ${mover.name}: ${I2C_ADDR[mover.model].move_en}, and use the new address in the code.`,
+      detail_ar: `${names.join(' و')}${names.length === 1 ? ' ×2' : ''} على نفس العنوان ${hex}. ${mover.name}: ${I2C_ADDR[mover.model].move_ar}، واستعمل العنوان الجديد بالكود.`,
+    });
+  }
+
+  // 6d. Parts outside the verified catalog.
+  for (const item of items.filter((i) => i.unverified)) {
+    const g = item.spec_guess;
+    checks.push({
+      id: `unverified-${item.model}`,
+      category: 'platform',
+      status: 'warn',
+      refs: [item.role],
+      title_en: `${item.name}: specs not verified`,
+      title_ar: `${item.name}: المواصفات مش مؤكدة`,
+      detail_en: g
+        ? `Not in the verified catalog. Wired as ${g.iface.toUpperCase()} on ${g.supply_v[1] < 5 ? '3.3' : '5'} V (${item.spec_source ?? 'guess'}). Check the pin names and supply voltage against the datasheet before powering it.${item.datasheet ? ` Datasheet: ${item.datasheet}` : ''}`
+        : `Not in the verified catalog and its interface is unknown, so it is not wired automatically. Wire it from its datasheet.${item.datasheet ? ` Datasheet: ${item.datasheet}` : ''}`,
+      detail_ar: g
+        ? `مش موجودة بالكتالوج الموثّق. انوصلت كـ ${g.iface.toUpperCase()} على ${g.supply_v[1] < 5 ? '3.3' : '5'} فولت (${item.spec_source === 'Gemini estimate' ? 'تقدير الذكاء الاصطناعي' : 'تقدير'}). قبل ما تشغلها، طابق أسماء الأطراف والجهد مع الداتاشيت.`
+        : 'مش موجودة بالكتالوج الموثّق ونوع اتصالها مش معروف، فما انوصلت تلقائياً. وصّلها حسب الداتاشيت تبعها.',
+    });
+  }
+
   // 7. Budget.
   checks.push({
     id: 'budget',
@@ -835,6 +894,7 @@ function buildDroneWiring(items: QuoteItem[]): Wiring {
 }
 
 export function buildWiring(items: QuoteItem[]): Wiring | null {
+  registerGuessedSpecs(items);
   if (items.some((i) => i.role === 'flight_controller')) return buildDroneWiring(items);
   const ctrl = controllerSpecFor(items);
   const ctrlItem = items.find((i) => i.role === 'controller');
@@ -1073,7 +1133,9 @@ export function buildWiring(items: QuoteItem[]): Wiring | null {
         conns.push({ from_ref: U1, from_pin: onSpi.bus.sck, to_ref: ref, to_pin: 'SCK', net: 'SPI_SCK', kind: 'bus' });
       }
       p.signals.forEach((s, idx) => {
-        const name = `${item.role.toUpperCase()}${item.quantity > 1 ? q + 1 : ''}_${s.name}`;
+        // Outside parts share one role, so they are named by their model instead.
+        const base = item.unverified ? item.model.replace(/[^A-Za-z0-9]/g, '_').toUpperCase() : item.role.toUpperCase();
+        const name = `${base}${item.quantity > 1 ? q + 1 : ''}_${s.name}`;
         let pin: string | null = null;
         let note: string | undefined;
         if (s.kind === 'analog') {

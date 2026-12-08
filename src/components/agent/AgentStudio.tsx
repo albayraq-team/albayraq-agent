@@ -806,6 +806,13 @@ export function AgentStudio() {
                         <div className="font-medium" dir="ltr" style={{ textAlign: ar ? 'right' : 'left' }}>{item.name}</div>
                         {mode === 'maker' && ROLE_HELP[item.role] ? <div className="mt-0.5 text-xs leading-relaxed text-muted">{ROLE_HELP[item.role][lang]}</div> : null}
                         {item.added_by_agent ? <div className="mt-0.5 text-[11px] text-violet-300" dir="ltr" style={{ textAlign: ar ? 'right' : 'left' }}>{t.agentAdded}: {item.added_by_agent}</div> : null}
+                        {item.unverified ? (
+                          <div className="mt-1 inline-flex flex-wrap items-center gap-1.5 rounded-md border border-amber-300/30 bg-amber-300/10 px-2 py-0.5 text-[11px] text-amber-200">
+                            <TriangleAlert className="size-3" />
+                            {ar ? 'مواصفات غير مؤكدة: طابقها مع الداتاشيت قبل التوصيل' : 'Specs not verified: check the datasheet before wiring'}
+                            {item.datasheet ? <a href={item.datasheet} target="_blank" rel="noreferrer" className="underline">{ar ? 'الداتاشيت' : 'datasheet'}</a> : null}
+                          </div>
+                        ) : null}
                       </div>
                       <div className="text-sm text-muted">× {editing && !item.owned ? (
                         <input type="number" min={0} max={50} value={edit?.quantity ?? item.purchase_quantity} onChange={(e) => setEdit(item.id, { quantity: Number(e.target.value) })} className="w-14 rounded border border-white/12 bg-canvas px-1.5 py-0.5" />

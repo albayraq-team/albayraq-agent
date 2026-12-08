@@ -424,7 +424,7 @@ export function generateCode(robotName: string, type: RobotType, items: QuoteIte
  * Robot type: ${type.replace(/_/g, ' ')}
  * Board: ${board}
  * Pins below match the exported wiring schematic exactly.
- * This is a starting point: calibrate thresholds on the real robot.
+ * This is a starting point: calibrate thresholds on the real robot.${items.some((i) => i.unverified) ? `\n *\n * Parts outside the verified catalog (check their datasheets):\n${items.filter((i) => i.unverified).map((i) => ` *   - ${i.name}: ${i.spec_guess ? `${i.spec_guess.iface.toUpperCase()}, pins ${Object.entries(wiring.pin_map).filter(([k]) => k.startsWith(i.model.replace(/[^A-Za-z0-9]/g, '_').toUpperCase())).map(([k, v]) => `${k}=${v}`).join(', ') || 'shared bus'}` : 'not wired'}`).join('\n')}` : ''}
  */
 ${b.includes}
 // ---- Drive ----

@@ -6,6 +6,7 @@
 // Deterministic so it works without an API key and can be unit-tested.
 
 import type { RobotType } from '../src/types.ts';
+import { PART_CATALOG } from '../src/lib/robotics.ts';
 
 export const USD_TO_JOD = 0.709;
 
@@ -30,6 +31,10 @@ export interface Understanding {
   mains: boolean;
   /** Harmful or illegal device (jammer, stun gun…): refused. */
   refused: boolean;
+  /** Catalog models the request names outright ("DHT22", "ESP32"). */
+  named_models: string[];
+  /** Part numbers the request names that are not in the verified catalog ("SCD30"). */
+  unknown_parts: string[];
   /** Set when the request is not a robot at all (laptop, phone…). */
   out_of_scope: boolean;
   /** Human-readable assumptions the agent made instead of asking. */
@@ -245,6 +250,48 @@ export const REFUSED_EN = 'I cannot help with this device because it can hurt pe
 export const NOT_ELECTRONICS_AR = 'هاد الطلب مش مشروع إلكتروني. أنا بجهّز قطع وتوصيل وكود لمشاريع الروبوتات والإلكترونيات (حساسات، إنذارات، بيت ذكي، قياس…). احكيلي شو المشروع وقديش الميزانية.';
 export const NOT_ELECTRONICS_EN = 'This is not an electronics project. I prepare parts, wiring and code for robots and electronics projects (sensors, alarms, smart home, meters…). Tell me the project and the budget.';
 
+// ---------------------------------------------------------------------------
+// Part numbers written in the request
+// ---------------------------------------------------------------------------
+const squash = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, '');
+const CATALOG_MODELS = (() => {
+  const seen = new Map<string, string>();
+  for (const list of Object.values(PART_CATALOG)) for (const p of list) if (!seen.has(squash(p.model))) seen.set(squash(p.model), p.model);
+  return seen;
+})();
+/** Everyday names people use for catalog parts. */
+const MODEL_ALIASES: Array<[string[], string]> = [
+  [['arduino uno', 'اردوينو اونو', 'اونو', 'اردوينو', 'arduino'], 'UNO-R3'],
+  [['arduino nano', 'اردوينو نانو', 'نانو'], 'NANO-R3'],
+  [['esp32', 'اي اس بي'], 'ESP32-DEVKIT'],
+  [['raspberry pi', 'راسبيري'], 'PI-5-4GB'],
+  [['oled'], 'OLED-096'],
+  [['lcd 16x2', 'lcd1602', '1602'], 'LCD1602-I2C'],
+  [['sim800'], 'SIM800L'],
+];
+/** Tokens that look like part numbers but are not (CO2, PM2.5, MP3, IP65…). */
+const NOT_PARTS = /^(CO2|PM\d+|H2O|MP\d|IP\d\d|USB\d?|JD\d+|JOD\d+|USD\d+|WIFI\d?|LTE\d?|GSM\d*|AC\d+|DC\d+|V\d+|NO\d+)$/;
+
+export function partNumbersIn(raw: string): { named: string[]; unknown: string[] } {
+  const named = new Set<string>();
+  const unknown = new Set<string>();
+  const text = normalize(raw);
+  for (const [words, model] of MODEL_ALIASES) if (containsAny(text, words).length) named.add(model);
+  if (named.has('NANO-R3') && named.has('UNO-R3') && !containsAny(text, ['اونو', 'uno']).length) named.delete('UNO-R3');
+  const tokens = raw.match(/\b[A-Za-z]{2,}[-_ ]?[A-Za-z]?\d{2,}[A-Za-z0-9-]*\b/g) ?? [];
+  for (const tok of tokens) {
+    const key = squash(tok);
+    if (NOT_PARTS.test(key)) continue;
+    if ([...named].some((m) => squash(m).startsWith(key))) continue; // already named by an alias
+    const exact = CATALOG_MODELS.get(key);
+    const prefix = exact ? null : [...CATALOG_MODELS.entries()].filter(([k]) => k.startsWith(key) || key.startsWith(k)).sort((a, b) => a[0].length - b[0].length)[0];
+    if (exact) named.add(exact);
+    else if (prefix && Math.min(prefix[0].length, key.length) >= 4) named.add(prefix[1]);
+    else unknown.add(tok.replace(/_/g, '-'));
+  }
+  return { named: [...named], unknown: [...unknown] };
+}
+
 const MOVES = ['يتحرك', 'بيتحرك', 'يمشي', 'بيمشي', 'يلف', 'ينظف', 'بينظف', 'تنظيف', 'يكنس', 'يدور', 'عجلات', 'move', 'moves', 'drive', 'drives', 'wheels', 'clean', 'cleaning', 'patrol', 'mobile'];
 const ROBOT_WORDS = ['روبوت', 'روبوتات', 'ربوت', 'robot', 'bot', 'اشي يتحرك', 'جهاز يتحرك'];
 const NOT_ROBOT = ['لابتوب', 'لاب توب', 'كمبيوتر جديد', 'حاسوب', 'تلفون جديد', 'موبايل جديد', 'شاشه تلفزيون', 'سماعات', 'كنباي', 'كنب', 'تخت', 'ملابس', 'laptop', 'new computer', 'gaming pc', 'headphones', 'sofa', 'furniture', 'clothes'];
@@ -375,7 +422,12 @@ export function understandRequest(raw: string): Understanding {
   const mentionsRobot = containsAny(text, ROBOT_WORDS).length > 0;
   const moves = containsAny(text, MOVES).length > 0;
   const refused = containsAny(text, HARMFUL).length > 0;
-  const functions = FUNCTIONS.filter((f) => containsAny(text, f.words).length > 0);
+  const named = partNumbersIn(raw);
+  const namedRoles = named.named.map((m) => Object.entries(PART_CATALOG).find(([, list]) => list.some((p) => p.model === m))?.[0]).filter((r): r is string => Boolean(r) && r !== 'controller');
+  const functions = [
+    ...FUNCTIONS.filter((f) => containsAny(text, f.words).length > 0),
+    ...namedRoles.filter((r) => !FUNCTIONS.some((f) => f.role === r && containsAny(text, f.words).length > 0)).map((r) => ({ role: r, words: [], ar: r, en: r }) as ProjectFunction),
+  ];
   const deviceWords = containsAny(text, DEVICE_WORDS).length > 0;
   const outOfScope = refused || (!mentionsRobot && !functions.length && !deviceWords && containsAny(text, NOT_ROBOT).length > 0);
 
@@ -384,7 +436,7 @@ export function understandRequest(raw: string): Understanding {
   // when the request names functions and never mentions a robot or motion.
   // A car can be the thing a device is for (tracker, parking sensor, car alarm), not the robot itself.
   const forCar = mentionsCar && !bluetooth && (functions.some((f) => ['gps', 'gsm'].includes(f.role)) || containsAny(text, ['ركن', 'حساس ركن', 'بارك', 'انذار السياره', 'parking', 'car alarm', 'car tracker']).length > 0);
-  const isDevice = !refused && functions.length > 0 && !mentionsRobot && !moves && (!mentionsCar || forCar) && (!bestType || (WEAK_TYPES.includes(bestType) && bestScore < 3) || forCar);
+  const isDevice = !refused && (functions.length > 0 || named.unknown.length > 0) && !mentionsRobot && !moves && (!mentionsCar || forCar) && (!bestType || (WEAK_TYPES.includes(bestType) && bestScore < 3) || forCar);
   if (isDevice) {
     bestType = 'smart_device';
     bestScore = Math.max(bestScore, 2);
@@ -453,6 +505,8 @@ export function understandRequest(raw: string): Understanding {
     extra_roles: [...new Set(extra.map((e) => e.role))].filter((r) => r !== 'flame_sensor' || bestType !== 'fire_fighter'),
     out_of_scope: outOfScope,
     preferred_models,
+    named_models: partNumbersIn(raw).named,
+    unknown_parts: partNumbersIn(raw).unknown,
     portable,
     mains,
     refused,

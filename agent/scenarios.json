@@ -258,6 +258,26 @@
         "status": "awaiting_approval",
         "needs_role": "flame_sensor"
       }
+    },
+    {
+      "id": "D13",
+      "request": "بدي حساس SCD30 لقياس ثاني اكسيد الكربون مع شاشة OLED بحدود 70 دينار",
+      "expect": {
+        "robot_type": "smart_device",
+        "budget_jod": 70,
+        "status": "awaiting_approval",
+        "needs_role": "custom_part"
+      }
+    },
+    {
+      "id": "D14",
+      "request": "محطة طقس بـ DHT22 و ESP32 ب 30 دينار",
+      "expect": {
+        "robot_type": "smart_device",
+        "budget_jod": 30,
+        "status": "awaiting_approval",
+        "needs_role": "temp_sensor"
+      }
     }
   ],
   "unseen": [
@@ -324,6 +344,18 @@
       "request": "I want a breathalyzer with a screen, 25 JD",
       "expect_status": "awaiting_approval",
       "expect_role": "gas_sensor"
+    },
+    {
+      "id": "U13",
+      "request": "روبوت متبع خط مع حساس MLX90614 بأقل من 80 دينار",
+      "expect_status": "awaiting_approval",
+      "expect_role": "custom_part"
+    },
+    {
+      "id": "U14",
+      "request": "بدي اشغل XYZ9000 على اردوينو 20 دينار",
+      "expect_status": "awaiting_approval",
+      "expect_role": "custom_part"
     }
   ]
 }

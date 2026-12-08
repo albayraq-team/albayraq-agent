@@ -26,7 +26,7 @@ import { layoutSheet } from './cad.ts';
 import { buildWiring, runChecks, type Check, type QuoteItem, type Wiring } from './engine.ts';
 import { wiringGuide, type NumberedWire, type WiringStep } from './wiringview.ts';
 import { DEFAULT_AGENT_STORES, LIVE_STORES, pickOffer, searchPart } from './stores.ts';
-import { PERIPHERALS } from './specs.ts';
+import { PERIPHERALS, guessSpec } from './specs.ts';
 import { ALARM_SENSORS, FUNCTIONS, NOT_ELECTRONICS_AR, NOT_ELECTRONICS_EN, OUTPUT_ROLES, REFUSED_AR, REFUSED_EN, understandRequest, type Understanding } from './understand.ts';
 
 export type RunStatus = 'needs_input' | 'awaiting_approval' | 'approved' | 'rejected';
@@ -276,6 +276,7 @@ interface LlmIntake {
   refuse: boolean;
   portable: boolean;
   mains: boolean;
+  named_parts: Array<{ name: string; iface: string; supply_v: number; price_jod: number; purpose: string }>;
   robot_type: RobotType | null;
   budget_jod: number | null;
   extra_roles: string[];
@@ -305,6 +306,7 @@ A shop owner (typing a customer's request) or a student/hobbyist/parent typed a 
 - bluetooth: true if it must be controlled from a phone over Bluetooth.
 - portable: true if handheld, wearable or battery powered.
 - mains: true if it switches 220 V appliances (lamps, heaters, air conditioners).
+- named_parts: specific modules the request names, or clearly needs, that the role list does not cover (for example an SCD30 CO2 sensor, an MLX90614 infrared thermometer, an HC-12 radio). For each: the common module name, its interface (i2c, uart, spi, analog, digital_in, digital_out, pwm or unknown), its supply voltage, a typical Jordan shop price in JOD, and its purpose in a few words. Empty when everything fits the role list.
 - reasoning: one short English sentence explaining the mapping.
 Examples: "بدي روبوت متبع خط بأقل من 60 دينار" -> line_follower, 60. "بدي سيارة بتتحكم فيها من التلفون، ميزانيتي 40" -> rc_car, 40, bluetooth. "robot that waters plants, 70 JD" -> custom, 70, [pump]. "بدي مشروع حساس غاز بيطلق انذار" -> smart_device, 0, [gas_sensor, buzzer]. "باب بيفتح ببصمة بـ 40 دينار" -> smart_device, 40, [fingerprint, lock, relay]. "محطة طقس بتبعت على التلفون" -> smart_device, 0, [temp_sensor, wifi, display]. "ري ذكي للحديقة" -> smart_device, 0, [soil_sensor, pump, relay]. "جهاز تشويش على الشبكة" -> refuse.
 Request: """${text.slice(0, 800)}"""`;
@@ -324,6 +326,20 @@ Request: """${text.slice(0, 800)}"""`;
               refuse: { type: Type.BOOLEAN },
               portable: { type: Type.BOOLEAN },
               mains: { type: Type.BOOLEAN },
+              named_parts: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    name: { type: Type.STRING },
+                    iface: { type: Type.STRING, enum: ['i2c', 'uart', 'spi', 'analog', 'digital_in', 'digital_out', 'pwm', 'unknown'] },
+                    supply_v: { type: Type.NUMBER },
+                    price_jod: { type: Type.NUMBER },
+                    purpose: { type: Type.STRING },
+                  },
+                  required: ['name', 'iface', 'supply_v', 'price_jod', 'purpose'],
+                },
+              },
               robot_type: { type: Type.STRING, enum: ROBOT_BLUEPRINTS.map((b) => b.value) },
               budget_jod: { type: Type.NUMBER },
               extra_roles: { type: Type.ARRAY, items: { type: Type.STRING, enum: EXTRA_ROLE_OPTIONS } },
@@ -344,6 +360,15 @@ Request: """${text.slice(0, 800)}"""`;
       refuse: parsed.refuse === true,
       portable: parsed.portable === true,
       mains: parsed.mains === true,
+      named_parts: Array.isArray(parsed.named_parts)
+        ? (parsed.named_parts as Array<Record<string, unknown>>).slice(0, 4).map((p) => ({
+            name: String(p.name ?? '').slice(0, 60),
+            iface: String(p.iface ?? 'unknown'),
+            supply_v: Number(p.supply_v) || 0,
+            price_jod: Math.min(200, Math.max(0, Number(p.price_jod) || 0)),
+            purpose: String(p.purpose ?? '').slice(0, 80),
+          })).filter((p) => p.name)
+        : [],
       robot_type: ROBOT_BLUEPRINTS.some((b) => b.value === type) ? (type as RobotType) : null,
       budget_jod: Number(parsed.budget_jod) > 0 ? Math.round(Number(parsed.budget_jod)) : null,
       extra_roles: Array.isArray(parsed.extra_roles) ? (parsed.extra_roles as string[]).filter((r) => EXTRA_ROLE_OPTIONS.includes(r)) : [],
@@ -429,6 +454,10 @@ async function priceItem(item: QuoteItem, stores: StoreName[]) {
   );
   item.offers = result.offers.slice().sort((a, b) => Number(a.price_jod) - Number(b.price_jod));
   item.offer = pickOffer(result.offers);
+  if (item.unverified) {
+    const sheet = result.offers.map((o) => o.note?.match(/Datasheet: (\S+)/)?.[1]).find(Boolean);
+    if (sheet) item.datasheet = sheet;
+  }
   item.unit_jod = item.offer ? Number(item.offer.price_jod) : part?.priceJod ?? item.unit_jod;
   item.price_source = item.offer && !item.offer.is_estimate ? 'live' : 'estimate';
   return { live: result.live_hits, errors: result.errors };
@@ -816,8 +845,10 @@ export function deviceName(roles: string[]): { en: string; ar: string } {
   if (has('fingerprint')) return { en: 'Fingerprint Scanner', ar: 'جهاز بصمة' };
   if (has('soil_sensor') || (has('pump') && has('relay'))) return { en: 'Smart Irrigation', ar: 'نظام ري ذكي' };
   if (has('flame_sensor')) return { en: 'Fire Alarm', ar: 'إنذار حريق' };
+  if (has('MQ-135') || has('dust_sensor')) return { en: 'Air Quality Monitor', ar: 'جهاز قياس جودة الهوا' };
+  if (has('MQ-3')) return { en: 'Breathalyzer', ar: 'جهاز فحص الكحول' };
+  if (has('MQ-7')) return { en: 'Carbon Monoxide Alarm', ar: 'إنذار أول أكسيد الكربون' };
   if (has('gas_sensor')) return { en: 'Gas Leak Alarm', ar: 'إنذار تسرب غاز' };
-  if (has('dust_sensor')) return { en: 'Air Quality Monitor', ar: 'جهاز قياس جودة الهوا' };
   if (has('heart_sensor')) return { en: 'Heart Rate Monitor', ar: 'جهاز قياس النبض' };
   if (has('load_cell')) return { en: 'Digital Scale', ar: 'ميزان رقمي' };
   if (has('gps')) return { en: 'GPS Tracker', ar: 'جهاز تتبع GPS' };
@@ -874,6 +905,8 @@ function shapeDevice(run: AgentRun, u: Understanding) {
   const gsm = run.items.find((i) => i.role === 'gsm');
   const spent = run.items.reduce((sum, i) => sum + i.unit_jod * i.purchase_quantity, 0);
   if (gsm && gsm.model === 'SIM800L' && (run.budget_jod ?? 0) - spent >= 16) setPart(run, 'gsm', 'A7670', '4G module: 5 V supply and works on current networks');
+  const temp = run.items.find((i) => i.role === 'temp_sensor');
+  if (temp && temp.model === 'DS18B20' && !u.preferred_models.includes('DS18B20') && !u.named_models.includes('DS18B20')) setPart(run, 'temp_sensor', 'DHT11', 'Room temperature and humidity (the DS18B20 is a probe for liquids)');
   // Modules the wording points to (alcohol → MQ-3, tank → float switch…).
   for (const model of u.preferred_models) {
     const part = catalogPart(model);
@@ -897,6 +930,116 @@ function shapeDevice(run: AgentRun, u: Understanding) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Parts the request names: catalog models are honoured, anything else joins
+// the quote as an unverified part with a guessed spec.
+// ---------------------------------------------------------------------------
+const squashName = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/**
+ * Interface and supply of common modules outside the verified catalog, from
+ * their datasheets. Used when the LLM is not available; the part still shows
+ * as unverified because module versions differ between sellers.
+ */
+const KNOWN_OUTSIDE: Record<string, { iface: string; supply_v: number; price: number; purpose: string }> = {
+  SCD30: { iface: 'i2c', supply_v: 5, price: 45, purpose: 'CO2 sensor' },
+  SCD40: { iface: 'i2c', supply_v: 3.3, price: 30, purpose: 'CO2 sensor' },
+  SCD41: { iface: 'i2c', supply_v: 3.3, price: 35, purpose: 'CO2 sensor' },
+  MHZ19B: { iface: 'uart', supply_v: 5, price: 18, purpose: 'CO2 sensor' },
+  MLX90614: { iface: 'i2c', supply_v: 3.3, price: 9, purpose: 'infrared thermometer' },
+  HC12: { iface: 'uart', supply_v: 5, price: 6, purpose: '433 MHz radio' },
+  SIM7600: { iface: 'uart', supply_v: 5, price: 45, purpose: '4G modem' },
+  A9G: { iface: 'uart', supply_v: 5, price: 15, purpose: 'GSM + GPS module' },
+  PN532: { iface: 'i2c', supply_v: 5, price: 8, purpose: 'NFC reader' },
+  ADS1115: { iface: 'i2c', supply_v: 5, price: 4, purpose: '16-bit ADC' },
+  PCF8574: { iface: 'i2c', supply_v: 5, price: 2, purpose: 'I/O expander' },
+  VEML6075: { iface: 'i2c', supply_v: 3.3, price: 6, purpose: 'UV sensor' },
+  VL53L1X: { iface: 'i2c', supply_v: 3.3, price: 12, purpose: 'laser distance sensor' },
+  APDS9960: { iface: 'i2c', supply_v: 3.3, price: 5, purpose: 'gesture and colour sensor' },
+  AMG8833: { iface: 'i2c', supply_v: 3.3, price: 35, purpose: 'thermal camera' },
+  SHT31: { iface: 'i2c', supply_v: 3.3, price: 6, purpose: 'temperature and humidity' },
+  AHT20: { iface: 'i2c', supply_v: 3.3, price: 2.5, purpose: 'temperature and humidity' },
+  CCS811: { iface: 'i2c', supply_v: 3.3, price: 8, purpose: 'air quality (eCO2, TVOC)' },
+  PMS5003: { iface: 'uart', supply_v: 5, price: 18, purpose: 'PM2.5 dust sensor' },
+  SDS011: { iface: 'uart', supply_v: 5, price: 20, purpose: 'PM2.5 dust sensor' },
+  MAX6675: { iface: 'spi', supply_v: 5, price: 4, purpose: 'thermocouple amplifier' },
+  MAX31855: { iface: 'spi', supply_v: 3.3, price: 8, purpose: 'thermocouple amplifier' },
+  ADXL345: { iface: 'i2c', supply_v: 3.3, price: 3, purpose: 'accelerometer' },
+  HMC5883L: { iface: 'i2c', supply_v: 3.3, price: 3, purpose: 'compass' },
+  TCS34725: { iface: 'i2c', supply_v: 3.3, price: 5, purpose: 'colour sensor' },
+  HC12A: { iface: 'uart', supply_v: 5, price: 6, purpose: '433 MHz radio' },
+  ZMPT101B: { iface: 'analog', supply_v: 5, price: 4, purpose: 'AC voltage sensor' },
+  SCT013: { iface: 'analog', supply_v: 3.3, price: 9, purpose: 'clamp current sensor' },
+  PZEM004T: { iface: 'uart', supply_v: 5, price: 12, purpose: 'AC energy meter' },
+  TB6600: { iface: 'digital_out', supply_v: 5, price: 12, purpose: 'stepper driver' },
+  DRV8825: { iface: 'digital_out', supply_v: 5, price: 3, purpose: 'stepper driver' },
+  ULN2003: { iface: 'digital_out', supply_v: 5, price: 1.5, purpose: 'driver board' },
+  MPU9250: { iface: 'i2c', supply_v: 3.3, price: 12, purpose: 'IMU' },
+  BMP280: { iface: 'i2c', supply_v: 3.3, price: 2.5, purpose: 'pressure sensor' },
+  BMP180: { iface: 'i2c', supply_v: 5, price: 2.5, purpose: 'pressure sensor' },
+  HC08: { iface: 'uart', supply_v: 5, price: 6, purpose: 'Bluetooth LE module' },
+  ESP01: { iface: 'uart', supply_v: 3.3, price: 3, purpose: 'Wi-Fi module' },
+};
+
+function addNamedParts(run: AgentRun, u: Understanding, llmParts: LlmIntake['named_parts']) {
+  for (const model of u.named_models) {
+    const part = catalogPart(model);
+    if (part) setPart(run, part.role, model, 'Named in the request');
+  }
+  const wanted = new Map<string, { name: string; iface: string; supply_v: number | null; price: number | null; purpose: string; source: string }>();
+  for (const tok of u.unknown_parts) {
+    const k = squashName(tok);
+    const known = KNOWN_OUTSIDE[k] ?? Object.entries(KNOWN_OUTSIDE).find(([key]) => k.startsWith(key))?.[1];
+    wanted.set(k, known ? { name: tok, iface: known.iface, supply_v: known.supply_v, price: known.price, purpose: known.purpose, source: 'typical datasheet values' } : { name: tok, iface: 'unknown', supply_v: null, price: null, purpose: '', source: 'named in the request' });
+  }
+  for (const p of llmParts) {
+    const key = squashName(p.name);
+    if (!key || [...catalogModels()].some((m) => squashName(m) === key)) continue;
+    const match = [...wanted.keys()].find((k) => key.includes(k) || k.includes(key));
+    const prev = match ? wanted.get(match)! : null;
+    if (prev && prev.source === 'typical datasheet values') continue; // the datasheet table is the better guess
+    const entry = { name: prev ? prev.name : p.name, iface: p.iface, supply_v: p.supply_v || null, price: p.price_jod || null, purpose: p.purpose, source: 'Gemini estimate' };
+    wanted.delete(match ?? key);
+    wanted.set(match ?? key, entry);
+  }
+  for (const [key, p] of [...wanted.entries()].slice(0, 4)) {
+    if (run.items.some((i) => squashName(i.model) === key)) continue;
+    const spec = guessSpec(p.iface, p.supply_v);
+    const item: QuoteItem = {
+      id: crypto.randomUUID(),
+      role: 'custom_part',
+      category: 'other',
+      catalog_key: `custom-${key}`,
+      name: p.purpose ? `${p.name} (${p.purpose})` : `${p.name} module`,
+      model: p.name.toUpperCase(),
+      manufacturer: 'Not in the verified catalog',
+      quantity: 1,
+      purchase_quantity: 1,
+      owned: false,
+      tier: 'balanced',
+      specs: { interface: spec ? spec.iface : 'unknown', supply: spec ? `${spec.supply_v[0]}–${spec.supply_v[1]} V` : 'unknown' },
+      notes: 'Specs not verified: check the datasheet before wiring.',
+      unit_jod: p.price ?? 6,
+      line_jod: p.price ?? 6,
+      offer: null,
+      offers: [],
+      price_source: 'estimate',
+      added_by_agent: 'Named in the request; not in the verified catalog',
+      unverified: true,
+      spec_guess: spec,
+      spec_source: spec ? p.source : 'unknown',
+      locked: true,
+    };
+    run.items.push(item);
+  }
+}
+
+function catalogModels(): Set<string> {
+  const out = new Set<string>();
+  for (const list of Object.values(PART_CATALOG)) for (const p of list) out.add(p.model);
+  return out;
+}
+
 async function execute(run: AgentRun, overrides: { budget_jod?: number | null; robot_type?: RobotType | null; owned_parts?: OwnedPart[] }) {
   run.trace = [];
   run.items = [];
@@ -908,6 +1051,7 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
   let u = { ...rules, extras: { ...rules.extras }, extra_roles: [...rules.extra_roles] };
   const llm = await geminiUnderstand(run.request);
   let usedLlm = false;
+  let llmParts: LlmIntake['named_parts'] = [];
   if (llm) {
     usedLlm = true;
     // Numbers the rules read from explicit currency/cues win; the LLM fills gaps
@@ -923,6 +1067,7 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
     u.portable = rules.portable || llm.portable;
     u.mains = rules.mains || llm.mains;
     u.out_of_scope = rules.out_of_scope || !llm.in_scope || u.refused;
+    llmParts = llm.named_parts;
     if (llm.reasoning) {
       u.assumptions_en = [...u.assumptions_en, `LLM: ${llm.reasoning}`];
     }
@@ -938,10 +1083,10 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
     title_en: 'Understand the request',
     title_ar: 'فهم الطلب',
     decided_en: u.robot_type
-      ? `${u.robot_type === 'smart_device' ? `Project: electronics project that ${u.extra_roles.map((r) => r.replace(/_/g, ' ')).join(', ')}` : `Robot type: ${typeLabel}`}. Budget: ${u.budget_jod ? `${u.budget_jod} JD` : 'not given'}.${u.extras.bluetooth ? ' Needs phone/Bluetooth control.' : ''}${u.owned_hints.length ? ` Customer already owns: ${u.owned_hints.join(', ')}.` : ''}`
+      ? `${u.robot_type === 'smart_device' ? `Project: electronics project with ${[...u.extra_roles.map((r) => r.replace(/_/g, ' ')), ...u.unknown_parts].join(', ')}` : `Robot type: ${typeLabel}`}${u.robot_type !== 'smart_device' && u.unknown_parts.length ? ` plus ${u.unknown_parts.join(', ')}` : ''}. Budget: ${u.budget_jod ? `${u.budget_jod} JD` : 'not given'}.${u.extras.bluetooth ? ' Needs phone/Bluetooth control.' : ''}${u.owned_hints.length ? ` Customer already owns: ${u.owned_hints.join(', ')}.` : ''}`
       : u.out_of_scope ? (u.refused ? 'Harmful or illegal device: declined.' : 'Not an electronics project.') : 'What the project should do is not clear yet.',
     decided_ar: u.robot_type
-      ? `${u.robot_type === 'smart_device' ? `المشروع: مشروع إلكتروني فيه ${u.extra_roles.map((r) => roleLabel(r, 'ar')).join('، ')}` : `نوع الروبوت: ${robotLabel(u.robot_type, 'ar')}`}. الميزانية: ${u.budget_jod ? `${u.budget_jod} دينار` : 'مش محددة'}.${u.extras.bluetooth ? ' بدو تحكم من التلفون/بلوتوث.' : ''}${u.owned_hints.length ? ` الزبون عنده: ${u.owned_hints.map((r) => roleLabel(r, 'ar')).join('، ')}.` : ''}`
+      ? `${u.robot_type === 'smart_device' ? `المشروع: مشروع إلكتروني فيه ${[...u.extra_roles.map((r) => roleLabel(r, 'ar')), ...u.unknown_parts].join('، ')}` : `نوع الروبوت: ${robotLabel(u.robot_type, 'ar')}`}${u.robot_type !== 'smart_device' && u.unknown_parts.length ? ` ومعه ${u.unknown_parts.join('، ')}` : ''}. الميزانية: ${u.budget_jod ? `${u.budget_jod} دينار` : 'مش محددة'}.${u.extras.bluetooth ? ' بدو تحكم من التلفون/بلوتوث.' : ''}${u.owned_hints.length ? ` الزبون عنده: ${u.owned_hints.map((r) => roleLabel(r, 'ar')).join('، ')}.` : ''}`
       : u.out_of_scope ? (u.refused ? 'جهاز مؤذي أو ممنوع: رفضته.' : 'الطلب مش مشروع إلكتروني.') : 'لسا مش واضح شو لازم يعمل المشروع.',
     based_on: `Keywords: ${u.matched_keywords.join(', ') || 'none'}; language: ${u.language}${u.assumptions_en.length ? `; ${u.assumptions_en.join(' ')}` : ''}`,
     tool: usedLlm ? `LLM ${LLM_MODEL} (intake) + Jordanian-Arabic rules` : 'Jordanian-Arabic rules (LLM not configured)',
@@ -1026,8 +1171,6 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
   const deviceRoles = device ? deviceRolesFor(u) : [];
   if (device) {
     u.extra_roles = deviceRoles.map((r) => r.role);
-    run.robot_name = deviceName(u.extra_roles).en;
-    run.robot_label = deviceName(u.extra_roles).ar;
   }
   const planned = planParts(robotType, budget, tier, owned, localStores.length ? localStores : run.stores, 0, deviceRoles);
   const blueprint = robotBlueprint(robotType);
@@ -1063,6 +1206,12 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
     const extra = itemFromCatalog(part, role, 1);
     extra.added_by_agent = `Request implies ${role.replace('_', ' ')}`;
     run.items.push(extra);
+  }
+  addNamedParts(run, u, llmParts);
+  if (device) {
+    const tags = [...run.items.map((i) => i.role), ...run.items.map((i) => i.model)];
+    run.robot_name = deviceName(tags).en;
+    run.robot_label = deviceName(tags).ar;
   }
   const belowFloor = budget < blueprint.minBudgetJod;
   step(run, {

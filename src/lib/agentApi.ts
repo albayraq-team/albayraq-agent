@@ -21,6 +21,9 @@ export interface AgentItem {
   offers: StoreOffer[];
   price_source: 'live' | 'estimate' | 'owned';
   added_by_agent?: string;
+  unverified?: boolean;
+  spec_source?: string;
+  datasheet?: string | null;
   notes: string;
 }
 
