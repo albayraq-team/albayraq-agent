@@ -23,3 +23,5 @@ services:
         sync: false
       - key: LLM_FALLBACK_KEY
         sync: false
+      - key: FARNELL_API_KEY
+        sync: false

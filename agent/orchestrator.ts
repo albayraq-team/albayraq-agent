@@ -1565,10 +1565,10 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
     step: 'search',
     title_en: 'Search & compare prices',
     title_ar: 'البحث ومقارنة الأسعار',
-    decided_en: `Priced ${run.items.filter((i) => !i.owned).length} parts: ${run.totals.live_priced} with a live distributor price (Mouser / DigiKey), ${run.totals.estimated} at the market estimate. A live in-stock price is quoted when it is within 30 % of the market estimate; the others stay as options on each part.`,
-    decided_ar: `سعّرت ${run.items.filter((i) => !i.owned).length} قطعة: ${run.totals.live_priced} بسعر مباشر من موزّع (Mouser / DigiKey) و${run.totals.estimated} بسعر السوق التقديري. بعتمد السعر المباشر المتوفر إذا كان ضمن 30% من سعر السوق، والباقي بيضلوا خيارات على كل قطعة.`,
+    decided_en: `Priced ${run.items.filter((i) => !i.owned).length} parts: ${run.totals.live_priced} with a live distributor price (Mouser / DigiKey / Farnell), ${run.totals.estimated} at the market estimate. A live in-stock price is quoted when it is within 30 % of the market estimate; the others stay as options on each part.`,
+    decided_ar: `سعّرت ${run.items.filter((i) => !i.owned).length} قطعة: ${run.totals.live_priced} بسعر مباشر من موزّع (Mouser / DigiKey / Farnell) و${run.totals.estimated} بسعر السوق التقديري. بعتمد السعر المباشر المتوفر إذا كان ضمن 30% من سعر السوق، والباقي بيضلوا خيارات على كل قطعة.`,
     based_on: 'Price, stock, spec fit within the budget',
-    tool: 'Price search (Mouser and DigiKey APIs live; market estimate; AliExpress, Alibaba, Amazon links)',
+    tool: 'Price search (Mouser, DigiKey and Farnell APIs live; market estimate; AliExpress, Alibaba, Amazon links)',
     output: `${liveStores} live store answers${errors.length ? `; issues: ${errors.join(' | ')}` : ''}. Total ${run.totals.parts_jod.toFixed(2)} JD`,
   }, started);
 

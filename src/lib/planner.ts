@@ -54,6 +54,12 @@ export const STORE_META: Record<
     url: 'https://www.digikey.com/en/products/result?keywords=',
     availability: 'in_stock',
   },
+  farnell: {
+    label: 'Farnell',
+    factor: 1.6,
+    url: 'https://export.farnell.com/search?st=',
+    availability: 'in_stock',
+  },
   market: {
     label: 'Market estimate',
     factor: 1,

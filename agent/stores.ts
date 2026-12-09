@@ -1,7 +1,7 @@
 // Tool 1 — store & spec search.
 //
-// Live prices come from two official distributor APIs, Mouser and DigiKey
-// (each needs its own free key). Every part also carries a "market estimate":
+// Live prices come from official distributor APIs: Mouser, DigiKey and
+// Farnell/element14 (each needs its own free key). Every part also carries a "market estimate":
 // the typical price of the module, named as an estimate and never as a
 // store's price. AliExpress, Alibaba and Amazon have no public price API, so
 // they get a labelled estimate and a search link. Every request has a short
@@ -16,8 +16,13 @@ import type { StoreName, StoreOffer } from '../src/types.ts';
 
 export const LIVE_STORES: StoreName[] = [];
 /** Live distributor APIs: their prices are real (in-stock, with a product link). */
-export const LIVE_APIS: StoreName[] = ['mouser', 'digikey'];
-export const DEFAULT_AGENT_STORES: StoreName[] = ['market', 'mouser', 'digikey', 'aliexpress', 'alibaba', 'amazon'];
+export const LIVE_APIS: StoreName[] = ['mouser', 'digikey', 'farnell'];
+export const DEFAULT_AGENT_STORES: StoreName[] = ['market', 'mouser', 'digikey', 'farnell', 'aliexpress', 'alibaba', 'amazon'];
+
+export function farnellEnabled(): boolean {
+  const key = process.env.FARNELL_API_KEY;
+  return Boolean(key && key.trim().length >= 20);
+}
 
 export function digikeyEnabled(): boolean {
   return Boolean(process.env.DIGIKEY_CLIENT_ID && process.env.DIGIKEY_CLIENT_SECRET);
@@ -177,6 +182,65 @@ export async function searchDigiKey(keyword: string): Promise<{ hits: MouserHit[
     return { hits, error: hits.length ? null : 'digikey: no priced results' };
   } catch (err) {
     return { hits: [], error: `digikey: ${err instanceof Error ? err.message : String(err)}` };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Farnell / element14 Product Search API (REST, API key). The store is the
+// export site by default (FARNELL_STORE to change it); prices come in the
+// store's currency and are converted to USD before the usual USD→JOD step.
+// ---------------------------------------------------------------------------
+const farnellCache = new Map<string, { at: number; hits: MouserHit[] }>();
+const TO_USD: Record<string, number> = { USD: 1, GBP: 1.27, EUR: 1.08 };
+
+export async function searchFarnell(keyword: string): Promise<{ hits: MouserHit[]; error: string | null }> {
+  if (!farnellEnabled()) return { hits: [], error: 'FARNELL_API_KEY not set' };
+  const cached = farnellCache.get(keyword.toLowerCase());
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return { hits: cached.hits, error: null };
+  const store = process.env.FARNELL_STORE || 'export.farnell.com';
+  const currency = (process.env.FARNELL_CURRENCY || 'USD').toUpperCase();
+  const params = new URLSearchParams({
+    term: `any:${keyword}`,
+    'storeInfo.id': store,
+    'resultsSettings.offset': '0',
+    'resultsSettings.numberOfResults': '10',
+    'resultsSettings.responseGroup': 'large',
+    'callInfo.responseDataFormat': 'JSON',
+    'callInfo.omitXmlSchema': '1',
+    'callInfo.apiKey': process.env.FARNELL_API_KEY as string,
+  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS + 2000);
+  try {
+    const res = await fetch(`https://api.element14.com/catalog/products?${params}`, { signal: controller.signal, headers: { Accept: 'application/json' } });
+    if (!res.ok) return { hits: [], error: `farnell ${res.status}` };
+    const data = (await res.json()) as Record<string, any>;
+    const products: any[] = data?.keywordSearchReturn?.products ?? data?.manufacturerPartNumberSearchReturn?.products ?? [];
+    const rate = TO_USD[currency] ?? 1;
+    const hits: MouserHit[] = products
+      .map((p) => {
+        const prices: any[] = Array.isArray(p?.prices) ? p.prices : [];
+        const one = prices.find((b) => Number(b?.from) <= 1) ?? prices[0];
+        const cost = one ? toNumber(one.cost) : null;
+        if (cost === null) return null;
+        const sku = String(p?.sku ?? '');
+        return {
+          mpn: String(p?.translatedManufacturerPartNumber ?? p?.manufacturerPartNumber ?? sku),
+          manufacturer: String(p?.brandName ?? p?.vendorName ?? ''),
+          description: String(p?.displayName ?? ''),
+          price_usd: round(cost * rate, 2),
+          stock: Number(p?.stock?.level ?? p?.inv ?? 0) || 0,
+          url: String(p?.productURL ?? `https://${store}/search?st=${encodeURIComponent(sku)}`),
+          datasheet: Array.isArray(p?.datasheets) && p.datasheets[0]?.url ? String(p.datasheets[0].url) : null,
+        };
+      })
+      .filter(Boolean) as MouserHit[];
+    farnellCache.set(keyword.toLowerCase(), { at: Date.now(), hits });
+    return { hits, error: hits.length ? null : 'farnell: no priced results' };
+  } catch (err) {
+    return { hits: [], error: `farnell: ${err instanceof Error ? err.message : String(err)}` };
   } finally {
     clearTimeout(timer);
   }
@@ -500,7 +564,7 @@ export async function searchPart(
   const errors: string[] = [];
   let liveHits = 0;
 
-  const apiOn = (store: StoreName) => (store === 'mouser' ? mouserEnabled() : store === 'digikey' ? digikeyEnabled() : true);
+  const apiOn = (store: StoreName) => (store === 'mouser' ? mouserEnabled() : store === 'digikey' ? digikeyEnabled() : store === 'farnell' ? farnellEnabled() : true);
   const fx = stores.some((st) => LIVE_APIS.includes(st) && apiOn(st)) ? await usdToJod() : null;
   const offers = await Promise.all(
     stores.filter(apiOn).map(async (store): Promise<StoreOffer> => {
@@ -515,10 +579,10 @@ export async function searchPart(
           note: 'Market estimate: the typical price of this module. Not a quote from any store; confirm with your supplier.',
         };
       }
-      if (store === 'mouser' || store === 'digikey') {
+      if (store === 'mouser' || store === 'digikey' || store === 'farnell') {
         const label = STORE_META[store].label;
         const q = MOUSER_QUERY[part.model] ?? query;
-        const { hits, error } = store === 'mouser' ? await searchMouser(q) : await searchDigiKey(q);
+        const { hits, error } = store === 'mouser' ? await searchMouser(q) : store === 'digikey' ? await searchDigiKey(q) : await searchFarnell(q);
         const relevant = hits.filter((h) => mouserRelevant(h, part.model, part.name)).sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0) || a.price_usd - b.price_usd);
         if (!relevant.length) {
           if (error) errors.push(`${label}: ${error}`);
