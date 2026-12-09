@@ -22,9 +22,9 @@ export function renderAssemblySvg(design: MechanicalDesign, opts: RenderOptions 
   const W = opts.width ?? 1200;
   const H = opts.height ?? 800;
   const top = opts.title ? 110 : 40;
-  // The picture itself comes from the depth-buffer renderer at 2x the SVG
+  // The picture itself comes from the depth-buffer renderer at 1.5x the SVG
   // size (sharp on high-density screens); the SVG only adds the text.
-  const png = renderAssemblyPng(design, { width: W * 2, height: H * 2, yaw: opts.yaw, pitch: opts.pitch, printedOnly: opts.printedOnly, top: top * 2 });
+  const png = renderAssemblyPng(design, { width: Math.round(W * 1.5), height: Math.round(H * 1.5), yaw: opts.yaw, pitch: opts.pitch, printedOnly: opts.printedOnly, top: top * 1.5 });
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Helvetica, Arial, sans-serif">
 <image width="${W}" height="${H}" href="data:image/png;base64,${png.toString('base64')}" xlink:href="data:image/png;base64,${png.toString('base64')}"/>

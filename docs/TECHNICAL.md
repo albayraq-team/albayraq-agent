@@ -77,7 +77,7 @@ orders, pays or contacts anyone.
 - Dialect intake: 29 Jordanian-Arabic scenarios + 14 unseen inputs pass end to end (`npm run test:agent`), and a 319-request corpus with an automatic judge (`scripts/test-corpus.ts`). Five of its 40-request sets were written before seeing the agent's answers: rules alone first scored 65 %, 58 %, 50 %, 43 % and 53 %; after fixing the general patterns all pass. A missing budget is assumed (typical for the project, shown, re-quotable) instead of stopping; only off-topic and harmful requests are not built.
 - Wi-Fi and Bluetooth are board features: the agent picks a board that has them (an ESP32 costs less than a Nano plus an HC-05) and drops a redundant radio module.
 - Generated firmware for 286 corpus requests passes a compile check across Uno, Nano, ESP32, Pico W and STM32 (`scripts/test-firmware.ts`).
-- Pictures: WebGL 3-D view with a depth buffer and real edges, and a 2400 × 1600 PNG rendered on the server with a z-buffer and 2× anti-aliasing.
+- Pictures: WebGL 3-D view with a depth buffer and real edges, and an 1800 × 1200 PNG rendered on the server with a z-buffer and 2× anti-aliasing.
 - Automatic fixes, e.g. swapping a 4×AA pack for 2×18650 when the 5 V regulator would drop out; one fix per round, power first, stopped oscillation.
 - Live Mouser prices and stock, and the live USD→JOD rate.
 - Pin-level wiring drawn two ways (schematic + picture of the real modules), code from the same pin map, the chassis three ways (STL to print, DXF to laser-cut, OpenSCAD to edit), build guide adapted to experience, soldering iron and age.

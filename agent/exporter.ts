@@ -99,11 +99,11 @@ export function robotRenderSvg(run: AgentRun, size: { width?: number; height?: n
   });
 }
 
-/** High-resolution picture (PNG, 2400 × 1600) of the assembled robot or device. */
+/** High-resolution picture (PNG, 1800 × 1200; sized to stay well inside a 512 MB server) of the assembled robot or device. */
 export function robotRenderPng(run: AgentRun, size: 'full' | 'preview' = 'full'): Buffer | null {
   const design = getDesign(run.id);
   if (!design) return null;
-  return renderAssemblyPng(design, size === 'full' ? { width: 2400, height: 1600 } : { width: 1200, height: 800 });
+  return renderAssemblyPng(design, size === 'full' ? { width: 1800, height: 1200 } : { width: 1200, height: 800 });
 }
 
 /** Pin-level schematic with numbered, colour-coded wires (see wiringview.ts). */

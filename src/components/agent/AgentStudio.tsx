@@ -643,7 +643,7 @@ export function AgentStudio() {
           <div className="glass-card fade-up grid overflow-hidden rounded-3xl lg:grid-cols-[1.15fr_1fr]">
             <div className="relative min-h-[240px] bg-gradient-to-br from-[#3a1626] to-[#140509]">
               {run.mechanical ? (
-                <img src={agentApi.robotRenderUrl(run.id, run.trace.length, 'preview')} alt="" className="h-full w-full object-cover" />
+                <LoadingImg src={agentApi.robotRenderUrl(run.id, run.trace.length, 'preview')} label={ar ? 'جاري رسم الصورة…' : 'Drawing the picture…'} className="h-full w-full object-cover" />
               ) : (
                 <div className="grid h-full place-items-center text-faint"><Bot className="size-16" /></div>
               )}
@@ -919,7 +919,7 @@ export function AgentStudio() {
               </div>
               {designView === 'render' ? (
                 <a href={agentApi.robotRenderUrl(run.id, run.trace.length)} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-lg border border-white/10">
-                  <img src={agentApi.robotRenderUrl(run.id, run.trace.length)} alt={t.render} className="w-full" />
+                  <LoadingImg src={agentApi.robotRenderUrl(run.id, run.trace.length, 'preview')} label={ar ? 'جاري رسم الصورة…' : 'Drawing the picture…'} alt={t.render} className="w-full" />
                 </a>
               ) : designView === 'laser' && run.mechanical.laser ? (
                 <div className="space-y-3">
@@ -1515,5 +1515,21 @@ function StatusPill({ status, t }: { status: AgentRunView['status']; t: (typeof 
       <map.Icon className="size-3.5" />
       {map.label}
     </span>
+  );
+}
+
+/** An image that shows a spinner until it has loaded (the server draws pictures on request). */
+function LoadingImg({ src, label, alt = '', className }: { src: string; label: string; alt?: string; className?: string }) {
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => setLoaded(false), [src]);
+  return (
+    <div className="relative h-full w-full">
+      {!loaded ? (
+        <div className="absolute inset-0 grid min-h-[200px] place-items-center text-xs text-faint">
+          <span className="inline-flex items-center gap-2"><Loader2 className="size-4 animate-spin" />{label}</span>
+        </div>
+      ) : null}
+      <img src={src} alt={alt} onLoad={() => setLoaded(true)} className={cn(className, !loaded && 'opacity-0')} />
+    </div>
   );
 }

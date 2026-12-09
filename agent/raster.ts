@@ -67,7 +67,7 @@ export function encodePng(w: number, h: number, rgba: Uint8Array): Buffer {
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     chunk('IHDR', ihdr),
-    chunk('IDAT', deflateSync(raw, { level: 9 })),
+    chunk('IDAT', deflateSync(raw, { level: 6 })),
     chunk('IEND', Buffer.alloc(0)),
   ]);
 }
@@ -146,32 +146,53 @@ export function renderAssemblyPng(design: MechanicalDesign, opts: RasterOptions 
       const df = nx * F[0] + ny * F[1] + nz * F[2];
       const light = 0.36 + Math.max(0, dk) * 0.66 + Math.max(0, df) * 0.22 + Math.abs(dk) * 0.06;
       const col = base.map((ch) => Math.min(255, Math.round(ch * light + (p.printed ? 6 : 0))));
-      const P = [raw(a[0], a[1], a[2]), raw(b[0], b[1], b[2]), raw(d[0], d[1], d[2])].map(([u, q, z]) => [ox + u * scale, oy + q * scale, z]);
-      const x0 = Math.max(0, Math.floor(Math.min(P[0][0], P[1][0], P[2][0])));
-      const x1 = Math.min(w - 1, Math.ceil(Math.max(P[0][0], P[1][0], P[2][0])));
-      const y0 = Math.max(0, Math.floor(Math.min(P[0][1], P[1][1], P[2][1])));
-      const y1 = Math.min(h - 1, Math.ceil(Math.max(P[0][1], P[1][1], P[2][1])));
+      const pa = raw(a[0], a[1], a[2]), pb = raw(b[0], b[1], b[2]), pd = raw(d[0], d[1], d[2]);
+      const ax = ox + pa[0] * scale, ay = oy + pa[1] * scale, az = pa[2];
+      const bx = ox + pb[0] * scale, by = oy + pb[1] * scale, bz = pb[2];
+      const cx = ox + pd[0] * scale, cy2 = oy + pd[1] * scale, cz = pd[2];
+      const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx)));
+      const x1 = Math.min(w - 1, Math.ceil(Math.max(ax, bx, cx)));
+      const y0 = Math.max(0, Math.floor(Math.min(ay, by, cy2)));
+      const y1 = Math.min(h - 1, Math.ceil(Math.max(ay, by, cy2)));
       if (x0 > x1 || y0 > y1) continue;
-      const area = (P[1][0] - P[0][0]) * (P[2][1] - P[0][1]) - (P[2][0] - P[0][0]) * (P[1][1] - P[0][1]);
+      const area = (bx - ax) * (cy2 - ay) - (cx - ax) * (by - ay);
       if (Math.abs(area) < 1e-9) continue;
       const inv = 1 / area;
-      const qn = [Math.round(nx * 127), Math.round(ny * 127), Math.round(nz * 127)];
-      for (let y = y0; y <= y1; y += 1) {
-        const py = y + 0.5;
-        for (let x = x0; x <= x1; x += 1) {
-          const px = x + 0.5;
-          let w0 = ((P[1][0] - px) * (P[2][1] - py) - (P[2][0] - px) * (P[1][1] - py)) * inv;
-          let w1 = ((P[2][0] - px) * (P[0][1] - py) - (P[0][0] - px) * (P[2][1] - py)) * inv;
-          let w2 = 1 - w0 - w1;
-          if (w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6) continue;
-          const z = w0 * P[0][2] + w1 * P[1][2] + w2 * P[2][2];
-          const i = y * w + x;
+      const n0 = Math.round(nx * 127), n1 = Math.round(ny * 127), n2 = Math.round(nz * 127);
+      const c0 = col[0], c1 = col[1], c2 = col[2];
+      // Edge functions are linear in x and y: step them instead of recomputing.
+      const e0dx = -(cy2 - by) * inv, e0dy = (cx - bx) * inv;
+      const e1dx = -(ay - cy2) * inv, e1dy = (ax - cx) * inv;
+      const px0 = x0 + 0.5, py0 = y0 + 0.5;
+      let r0 = ((bx - px0) * (cy2 - py0) - (cx - px0) * (by - py0)) * inv;
+      let r1 = ((cx - px0) * (ay - py0) - (ax - px0) * (cy2 - py0)) * inv;
+      const eps = -1e-6;
+      const e2dx = -e0dx - e1dx;
+      for (let y = y0; y <= y1; y += 1, r0 += e0dy, r1 += e1dy) {
+        // Only the part of the row inside all three edges (scanline span).
+        let lo = 0, hi = x1 - x0;
+        const r2 = 1 - r0 - r1;
+        for (let k = 0; k < 3; k += 1) {
+          const v = k === 0 ? r0 : k === 1 ? r1 : r2;
+          const dv = k === 0 ? e0dx : k === 1 ? e1dx : e2dx;
+          if (dv > -1e-12 && dv < 1e-12) { if (v < eps) { lo = 1; hi = 0; } continue; }
+          const t = (eps - v) / dv; // where this edge function crosses zero
+          if (dv > 0) { const c = Math.ceil(t - 1e-9); if (c > lo) lo = c; }
+          else { const f = Math.floor(t + 1e-9); if (f < hi) hi = f; }
+        }
+        if (lo > hi) continue;
+        let w0 = r0 + e0dx * lo, w1 = r1 + e1dx * lo;
+        let i = y * w + x0 + lo;
+        for (let x = x0 + lo; x <= x0 + hi; x += 1, w0 += e0dx, w1 += e1dx, i += 1) {
+          const w2 = 1 - w0 - w1;
+          if (w0 < eps || w1 < eps || w2 < eps) continue;
+          const z = w0 * az + w1 * bz + w2 * cz;
           if (z >= depth[i]) continue;
           depth[i] = z;
-          color[i * 3] = col[0]; color[i * 3 + 1] = col[1]; color[i * 3 + 2] = col[2];
-          normal[i * 3] = qn[0]; normal[i * 3 + 1] = qn[1]; normal[i * 3 + 2] = qn[2];
+          const k = i * 3;
+          color[k] = c0; color[k + 1] = c1; color[k + 2] = c2;
+          normal[k] = n0; normal[k + 1] = n1; normal[k + 2] = n2;
           partId[i] = pi;
-          void w0; void w1; void w2;
         }
       }
     }
