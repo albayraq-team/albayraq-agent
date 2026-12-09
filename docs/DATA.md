@@ -9,7 +9,7 @@ No real personal data is collected, stored or processed, and no real keys are in
 |---|---|---|
 | Mouser Search API (official) | live unit price, stock, product page, datasheet link | queried at quote time with the team's own key, stored in environment settings |
 | open.er-api.com | USD → JOD exchange rate | public endpoint, no key |
-| Public product pages of Mikroelektron and Waslleh | search links per part; live price when the site allows automated access (currently blocked, so not used) | public search URLs only, no login, no bypassing of bot protection |
+| DigiKey Product Information API v4 (official) | second live source: unit price, stock, product page, datasheet | queried at quote time with the team's own client id and secret, stored in environment settings |
 | Public search pages of Temu, Alibaba, Amazon | search links per part | links only; prices shown are labelled estimates |
 | Public manufacturer datasheets and module listings | typical electrical ratings and dimensions in the parts catalog (`src/lib/robotics.ts`, `agent/specs.ts`, `agent/mechanical.ts`) | figures typed by the team from public documents; labelled as typical values |
 | Team-curated price catalog | reference JOD price per part, used for labelled estimates | set by the team from public listings; shown as "estimate" everywhere it is used |

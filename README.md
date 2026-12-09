@@ -117,8 +117,10 @@ Copy `.env.example` to `.env` and fill in what you have:
 | Key | Adds | Without it |
 |---|---|---|
 | `GEMINI_API_KEY` | AI understanding of unusual requests | The Jordanian-Arabic rules handle the request |
-| `MOUSER_API_KEY` | Live prices and stock from Mouser | Prices are labelled *estimate* |
-| `LIVE_STORE_SEARCH=off` | Skips local store websites | Tries them (they currently block bots) |
+| `LLM_FALLBACK_KEY` | A second model (Groq by default, any OpenAI-compatible API) when Gemini is down or rate-limited | Gemini is retried, then the rules carry on |
+| `MOUSER_API_KEY` | Live prices, stock and datasheets from Mouser | Prices are the labelled *market estimate* |
+| `DIGIKEY_CLIENT_ID` + `DIGIKEY_CLIENT_SECRET` | Live prices and stock from DigiKey (second source) | Mouser alone, or the market estimate |
+| `LIVE_STORE_SEARCH=off` | Skips every live price lookup (offline demo) | Looks prices up live |
 
 🔒 Keys live in `.env` or in the hosting settings, **never in the code**.
 
@@ -217,7 +219,7 @@ The AI model only helps **understand** requests. Prices, numbers and check resul
 |---|---|
 | `agent/orchestrator.ts` | The agent loop, Gemini intake, budget fitting, fix loop, trace, approval |
 | `agent/understand.ts` | Jordanian-Arabic understanding: robot type, budget, extras, scope |
-| `agent/stores.ts` | Store search: Mouser API, exchange-rate API, local stores |
+| `agent/stores.ts` | Price search: Mouser and DigiKey APIs, exchange-rate API, market estimate |
 | `agent/engine.ts`, `agent/specs.ts` | Compatibility checks with fixes, pins, wiring |
 | `agent/codegen.ts`, `agent/libraries.ts` | Starter code and library install steps |
 | `agent/wiringview.ts`, `agent/pictorial.ts` | Wiring steps, schematic, and the picture of real parts |

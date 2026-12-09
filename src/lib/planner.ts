@@ -48,6 +48,18 @@ export const STORE_META: Record<
     url: 'https://www.alibaba.com/trade/search?SearchText=',
     availability: 'in_stock',
   },
+  digikey: {
+    label: 'DigiKey',
+    factor: 1.6,
+    url: 'https://www.digikey.com/en/products/result?keywords=',
+    availability: 'in_stock',
+  },
+  market: {
+    label: 'Market estimate',
+    factor: 1,
+    url: 'https://www.google.com/search?tbm=shop&q=',
+    availability: 'unknown',
+  },
   mouser: {
     label: 'Mouser',
     factor: 1.6,

@@ -15,10 +15,10 @@ Two users share the same agent: a **shop owner** quoting a customer (main user, 
    │
    ▼  1 UNDERSTAND   rules (dialect keywords, spoken numbers, currencies) + LLM intake
    │                 → robot type or electronics project + its functions, budget JOD, out-of-scope / harmful?
-   │                 → missing budget or type: STOP and ask the owner
+   │                 → no budget: assume a typical one and say so; nothing to go on: ask
    ▼  2 PLAN         subsystems for the robot type, budget split by role weight
-   ▼  3 SEARCH       Tool 1 per part: Mouser API (price, stock, datasheet), exchange-rate API,
-   │                 local store websites; picks the cheapest in-stock option it can source
+   ▼  3 SEARCH       Tool 1 per part: Mouser and DigiKey APIs (price, stock, datasheet), exchange-rate
+   │                 API, market estimate; quotes a live in-stock price within 30 % of the estimate
    ▼  4 FIT BUDGET   downgrades the least critical parts first; never trades a compatibility
    │                 failure for money; flags any remaining overage
    ▼  5 CHECK & FIX  voltage, current, logic level, regulator dropout, pins/ADC, servo driver
@@ -38,7 +38,8 @@ Two users share the same agent: a **shop owner** quoting a customer (main user, 
 |---|---|---|
 | **Mouser Search API** | external, official, key-based | live unit price (USD), stock, product link, datasheet link |
 | **Exchange-rate API** (open.er-api.com) | external, no key | current USD→JOD rate (falls back to the 0.709 peg) |
-| **Local store adapters** (Mikroelektron, Waslleh) | external websites | live price/stock when the site allows; both currently block automated requests (Cloudflare), so the agent records the failure and uses a labelled local estimate with a search link |
+| **DigiKey Product Information API v4** | external, official, OAuth2 | second live source: unit price, stock, product link, datasheet |
+| **Fallback LLM** (Groq or any OpenAI-compatible API) | external, key-based | answers the intake when Gemini is down; Gemini is retried once on a temporary error and paused for a minute after three failures; answers are remembered per request |
 | **Compatibility & design engine** | internal | pass/warn/fail checks with fixes, wiring, code, chassis |
 | **Quote & design exporter** | internal action | the quote package, written only after approval, then verified |
 
@@ -85,7 +86,7 @@ orders, pays or contacts anyone.
 - Package verification after export: file count, CRC, totals, STL read back like a slicer (closed, outward normals), DXF cuts read back, OpenSCAD parts and parameters, pins vs wiring, wires drawn, guide steps.
 
 **Didn't work / limits**
-- Live prices from Jordanian stores: both sites block automated access, so local prices are labelled estimates with search links. A shop's own price-list import is the next step.
+- Jordanian store sites block automated access, so they were removed as price sources: prices are live from Mouser/DigiKey or a clearly labelled market estimate. A shop's own price-list import is the next step.
 - Temu, Alibaba, Amazon: no public price API, so links + estimates only.
 - Our first model, `gemini-2.5-flash`, was closed to new users mid-build; fixed with the model fallback list.
 - Specs come from our curated catalog (188 modules), not parsed from datasheets; board sizes and hole patterns follow the makers' drawings where published, typical module sizes otherwise; masses and motor torques are typical values.

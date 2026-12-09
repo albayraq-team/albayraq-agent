@@ -849,12 +849,12 @@ export function AgentStudio() {
                         {item.owned ? <span className="text-muted">{t.owned}</span> : editing ? (
                           <select value={edit?.use_store ?? item.offer?.store ?? ''} onChange={(e) => setEdit(item.id, { use_store: e.target.value as StoreName })} className="w-full rounded border border-white/12 bg-canvas px-2 py-1 text-xs">
                             {item.offers.map((o) => (
-                              <option key={o.store} value={o.store}>{o.label} · {Number(o.price_jod).toFixed(2)} · {o.is_estimate ? t.estimate : t.live}</option>
+                              <option key={o.store} value={o.store}>{o.store === 'market' && ar ? 'سعر السوق' : o.label} · {Number(o.price_jod).toFixed(2)} · {o.is_estimate ? t.estimate : t.live}</option>
                             ))}
                           </select>
                         ) : (
                           <span className="inline-flex items-center gap-1.5">
-                            {item.offer?.label}
+                            {item.offer?.store === 'market' && ar ? 'سعر السوق' : item.offer?.label}
                             <span className={cn('rounded px-1.5 text-[10px]', item.price_source === 'live' ? 'bg-emerald-400/15 text-emerald-200' : 'bg-white/[0.06] text-faint')}>{item.price_source === 'live' ? t.live : t.estimate}</span>
                             {item.offer?.product_url ? <a href={item.offer.product_url} target="_blank" rel="noreferrer" className="text-signal"><ExternalLink className="size-3.5" /></a> : null}
                           </span>

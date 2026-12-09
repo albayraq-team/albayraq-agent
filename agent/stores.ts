@@ -1,21 +1,27 @@
 // Tool 1 — store & spec search.
 //
-// Looks a part up across the five stores named in the competition brief:
-// the two Jordanian suppliers (Mikroelektron, Waslleh) are queried live,
-// and the global marketplaces (Temu, Alibaba, Amazon) block automated
-// access, so they get a clearly labelled JOD estimate plus a search link.
+// Live prices come from two official distributor APIs, Mouser and DigiKey
+// (each needs its own free key). Every part also carries a "market estimate":
+// the typical price of the module, named as an estimate and never as a
+// store's price. AliExpress, Alibaba and Amazon have no public price API, so
+// they get a labelled estimate and a search link. Every request has a short
+// timeout; on any failure the tool says so and keeps the estimate, so a slow
+// API never blocks the agent.
 //
-// The live adapters try the public, read-only endpoints that common shop
-// platforms expose (WooCommerce Store API, Shopify search suggestions) and
-// fall back to schema.org Product data embedded in the search page. Every
-// request has a short timeout; on any failure the tool returns an estimate
-// and says so, so a slow store never blocks the agent.
+// The WooCommerce/Shopify readers below are kept for a shop that wants to
+// plug in its own online store later; they are not used by default.
 
 import { STORE_META, round } from '../src/lib/planner.ts';
 import type { StoreName, StoreOffer } from '../src/types.ts';
 
-export const LIVE_STORES: StoreName[] = ['mikroelectron', 'waslleh'];
-export const DEFAULT_AGENT_STORES: StoreName[] = ['mikroelectron', 'waslleh', 'mouser', 'temu', 'alibaba', 'amazon'];
+export const LIVE_STORES: StoreName[] = [];
+/** Live distributor APIs: their prices are real (in-stock, with a product link). */
+export const LIVE_APIS: StoreName[] = ['mouser', 'digikey'];
+export const DEFAULT_AGENT_STORES: StoreName[] = ['market', 'mouser', 'digikey', 'aliexpress', 'alibaba', 'amazon'];
+
+export function digikeyEnabled(): boolean {
+  return Boolean(process.env.DIGIKEY_CLIENT_ID && process.env.DIGIKEY_CLIENT_SECRET);
+}
 
 export function mouserEnabled(): boolean {
   const key = process.env.MOUSER_API_KEY;
@@ -101,6 +107,76 @@ export async function searchMouser(keyword: string): Promise<{ hits: MouserHit[]
     return { hits, error: hits.length ? null : 'mouser: no priced results' };
   } catch (err) {
     return { hits: [], error: `mouser: ${err instanceof Error ? err.message : String(err)}` };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// DigiKey Product Information API v4 (keyword search, OAuth2 client credentials).
+// ---------------------------------------------------------------------------
+let dkToken: { token: string; until: number } | null = null;
+const digikeyCache = new Map<string, { at: number; hits: MouserHit[] }>();
+
+async function digikeyAccessToken(): Promise<string> {
+  if (dkToken && Date.now() < dkToken.until) return dkToken.token;
+  const body = new URLSearchParams({ client_id: process.env.DIGIKEY_CLIENT_ID as string, client_secret: process.env.DIGIKEY_CLIENT_SECRET as string, grant_type: 'client_credentials' });
+  const res = await fetch('https://api.digikey.com/v1/oauth2/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+  if (!res.ok) throw new Error(`token ${res.status}`);
+  const data = (await res.json()) as { access_token?: string; expires_in?: number };
+  if (!data.access_token) throw new Error('token: no access_token');
+  dkToken = { token: data.access_token, until: Date.now() + Math.max(60, (data.expires_in ?? 600) - 60) * 1000 };
+  return dkToken.token;
+}
+
+export async function searchDigiKey(keyword: string): Promise<{ hits: MouserHit[]; error: string | null }> {
+  if (!digikeyEnabled()) return { hits: [], error: 'DIGIKEY_CLIENT_ID / DIGIKEY_CLIENT_SECRET not set' };
+  const cached = digikeyCache.get(keyword.toLowerCase());
+  if (cached && Date.now() - cached.at < CACHE_TTL_MS) return { hits: cached.hits, error: null };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS + 2000);
+  try {
+    const token = await digikeyAccessToken();
+    const res = await fetch('https://api.digikey.com/products/v4/search/keyword', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+        'X-DIGIKEY-Client-Id': process.env.DIGIKEY_CLIENT_ID as string,
+        'X-DIGIKEY-Locale-Currency': 'USD',
+        'X-DIGIKEY-Locale-Site': 'US',
+        'X-DIGIKEY-Locale-Language': 'en',
+      },
+      body: JSON.stringify({ Keywords: keyword, Limit: 10, Offset: 0 }),
+    });
+    if (res.status === 401) dkToken = null;
+    if (!res.ok) return { hits: [], error: `digikey ${res.status}` };
+    const data = (await res.json()) as Record<string, any>;
+    const products: any[] = Array.isArray(data?.Products) ? data.Products : [];
+    const hits: MouserHit[] = products
+      .map((p) => {
+        const variation = Array.isArray(p?.ProductVariations) ? p.ProductVariations[0] : null;
+        const breaks: any[] = Array.isArray(variation?.StandardPricing) ? variation.StandardPricing : [];
+        const one = breaks.find((b) => Number(b?.BreakQuantity) === 1) ?? breaks[0];
+        const price = toNumber(p?.UnitPrice) ?? (one ? toNumber(one.UnitPrice) : null);
+        if (price === null) return null;
+        return {
+          mpn: String(p?.ManufacturerProductNumber ?? ''),
+          manufacturer: String(p?.Manufacturer?.Name ?? ''),
+          description: String(p?.Description?.ProductDescription ?? p?.Description?.DetailedDescription ?? ''),
+          price_usd: price,
+          stock: Number(p?.QuantityAvailable ?? 0) || 0,
+          url: String(p?.ProductUrl ?? 'https://www.digikey.com'),
+          datasheet: p?.DatasheetUrl ? String(p.DatasheetUrl) : null,
+        };
+      })
+      .filter(Boolean) as MouserHit[];
+    digikeyCache.set(keyword.toLowerCase(), { at: Date.now(), hits });
+    return { hits, error: hits.length ? null : 'digikey: no priced results' };
+  } catch (err) {
+    return { hits: [], error: `digikey: ${err instanceof Error ? err.message : String(err)}` };
   } finally {
     clearTimeout(timer);
   }
@@ -424,27 +500,40 @@ export async function searchPart(
   const errors: string[] = [];
   let liveHits = 0;
 
-  const fx = stores.includes('mouser') && mouserEnabled() ? await usdToJod() : null;
+  const apiOn = (store: StoreName) => (store === 'mouser' ? mouserEnabled() : store === 'digikey' ? digikeyEnabled() : true);
+  const fx = stores.some((st) => LIVE_APIS.includes(st) && apiOn(st)) ? await usdToJod() : null;
   const offers = await Promise.all(
-    stores.filter((s) => s !== 'mouser' || mouserEnabled()).map(async (store): Promise<StoreOffer> => {
-      if (store === 'mouser') {
+    stores.filter(apiOn).map(async (store): Promise<StoreOffer> => {
+      if (store === 'market') {
+        return {
+          store,
+          label: STORE_META.market.label,
+          price_jod: Math.max(0.35, round(part.priceJod, 2)).toFixed(2),
+          product_url: `${STORE_META.market.url}${encodeURIComponent(query)}`,
+          availability: 'unknown',
+          is_estimate: true,
+          note: 'Market estimate: the typical price of this module. Not a quote from any store; confirm with your supplier.',
+        };
+      }
+      if (store === 'mouser' || store === 'digikey') {
+        const label = STORE_META[store].label;
         const q = MOUSER_QUERY[part.model] ?? query;
-        const { hits, error } = await searchMouser(q);
+        const { hits, error } = store === 'mouser' ? await searchMouser(q) : await searchDigiKey(q);
         const relevant = hits.filter((h) => mouserRelevant(h, part.model, part.name)).sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0) || a.price_usd - b.price_usd);
         if (!relevant.length) {
-          if (error) errors.push(`Mouser: ${error}`);
-          return { store, label: 'Mouser', price_jod: '0.00', product_url: `${STORE_META.mouser.url}${encodeURIComponent(q)}`, availability: 'not_found', is_estimate: true, note: `Mouser: no matching product for "${q}"${error ? ` (${error})` : ''}.` };
+          if (error) errors.push(`${label}: ${error}`);
+          return { store, label, price_jod: '0.00', product_url: `${STORE_META[store].url}${encodeURIComponent(q)}`, availability: 'not_found', is_estimate: true, note: `${label}: no matching product for "${q}"${error ? ` (${error})` : ''}.` };
         }
         liveHits += 1;
         const best = relevant[0];
         return {
           store,
-          label: 'Mouser',
+          label,
           price_jod: round(best.price_usd * (fx?.rate ?? 0.709), 2).toFixed(2),
           product_url: best.url,
           availability: best.stock > 0 ? 'in_stock' : 'out_of_stock',
           is_estimate: false,
-          note: `Live from Mouser API: ${best.manufacturer} ${best.mpn}, $${best.price_usd.toFixed(2)} × ${(fx?.rate ?? 0.709).toFixed(3)} (${fx?.source ?? 'JOD peg'}), stock ${best.stock}. Excludes shipping and customs.${best.datasheet ? ` Datasheet: ${best.datasheet}` : ''}`,
+          note: `Live from ${label} API: ${best.manufacturer} ${best.mpn}, $${best.price_usd.toFixed(2)} × ${(fx?.rate ?? 0.709).toFixed(3)} (${fx?.source ?? 'JOD peg'}), stock ${best.stock}. Excludes shipping and customs.${best.datasheet ? ` Datasheet: ${best.datasheet}` : ''}`,
         };
       }
       if (!LIVE_STORES.includes(store)) {
@@ -475,22 +564,24 @@ export async function searchPart(
 }
 
 /**
- * Choose the offer the agent should quote for a shop in Jordan:
- * 1. a live, in-stock offer from a local store (when their sites allow lookups),
- * 2. otherwise the cheapest of: local-store estimates and live in-stock
- *    Mouser offers (real API price, imported),
- * 3. otherwise the cheapest global-marketplace estimate.
- * Every other offer stays visible so the owner can switch store per item.
+ * Choose the offer the agent should quote:
+ * 1. a live, in-stock distributor price (Mouser or DigiKey) when it is not far
+ *    above the market estimate (genuine boards cost more than the clones a
+ *    shop usually sells; a live price more than 30 % above the estimate is
+ *    shown as an option, not quoted),
+ * 2. otherwise the market estimate,
+ * 3. otherwise the cheapest marketplace estimate.
+ * Every other offer stays visible so the owner can switch per item.
  */
 export function pickOffer(offers: StoreOffer[]): StoreOffer | null {
   const byPrice = (a: StoreOffer, b: StoreOffer) => Number(a.price_jod) - Number(b.price_jod);
-  const localLive = offers.filter((o) => LIVE_STORES.includes(o.store) && !o.is_estimate && o.availability !== 'out_of_stock');
-  if (localLive.length) return localLive.slice().sort(byPrice)[0];
-  const middle = offers.filter(
-    (o) => (LIVE_STORES.includes(o.store) && o.is_estimate) || (o.store === 'mouser' && !o.is_estimate && o.availability === 'in_stock'),
-  );
-  if (middle.length) return middle.slice().sort(byPrice)[0];
-  const rest = offers.filter((o) => o.store !== 'mouser' || !o.is_estimate);
+  const market = offers.find((o) => o.store === 'market');
+  const live = offers.filter((o) => LIVE_APIS.includes(o.store) && !o.is_estimate && o.availability === 'in_stock').sort(byPrice);
+  if (live.length && (!market || Number(live[0].price_jod) <= Number(market.price_jod) * 1.3)) return live[0];
+  if (market) return market;
+  const local = offers.filter((o) => LIVE_STORES.includes(o.store) && !o.is_estimate && o.availability !== 'out_of_stock').sort(byPrice);
+  if (local.length) return local[0];
+  const rest = offers.filter((o) => !LIVE_APIS.includes(o.store) || !o.is_estimate);
   return rest.slice().sort(byPrice)[0] ?? null;
 }
 

@@ -378,7 +378,7 @@ export const I2C_ADDR: Record<string, { addr: number[]; move_en: string; move_ar
   'LCD1602-I2C': { addr: [0x27], move_en: 'bridge A0–A2 on the backpack (0x20–0x26)', move_ar: 'وصّل جمبرات A0–A2 على لوحة الـ I2C (‏0x20–0x26)' },
   'LCD2004-I2C': { addr: [0x27], move_en: 'bridge A0–A2 on the backpack (0x20–0x26)', move_ar: 'وصّل جمبرات A0–A2 على لوحة الـ I2C (‏0x20–0x26)' },
   SHT31: { addr: [0x44], move_en: 'tie ADR to VCC for 0x45', move_ar: 'وصّل ADR على VCC عشان يصير 0x45' },
-  AHT20: { addr: [0x38] },
+  AHT20: { addr: [0x38], move_en: 'fixed address: use one AHT20 per bus', move_ar: 'عنوانه ثابت: حساس AHT20 واحد على كل خط I2C' },
   BME280: { addr: [0x76], move_en: 'tie SDO to VCC for 0x77', move_ar: 'وصّل SDO على VCC عشان يصير 0x77' },
   BH1750: { addr: [0x23], move_en: 'tie ADDR to VCC for 0x5C', move_ar: 'وصّل ADDR على VCC عشان يصير 0x5C' },
   MAX30102: { addr: [0x57], move_en: 'fixed address: drop or move the other part', move_ar: 'عنوانه ثابت: غيّر عنوان القطعة الثانية' },

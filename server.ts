@@ -24,7 +24,7 @@ import {
   answerRun,
   decideRun,
   intakePreview,
-  llmHealth,
+  llmHealth, llmFallbackInfo,
   editRun,
   getDesign,
   getRun,
@@ -1603,7 +1603,7 @@ async function startServer() {
 
   // Diagnostic: is the LLM reachable with the configured key? (never returns the key)
   app.get('/api/v1/tools/llm-check', async (_req, res) => {
-    res.json(await llmHealth());
+    res.json({ ...(await llmHealth()), ...llmFallbackInfo() });
   });
 
   // Diagnostic: how the agent understands a request, rules vs LLM (no run created).

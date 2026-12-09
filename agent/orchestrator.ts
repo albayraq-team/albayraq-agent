@@ -50,7 +50,7 @@ export interface AgentRun {
   created_at: string;
   updated_at: string;
   status: RunStatus;
-  engine: 'gemini+rules' | 'rules';
+  engine: 'gemini+rules' | 'fallback+rules' | 'rules';
   messages: Array<{ from: 'owner' | 'agent'; text: string; text_en?: string; at: string }>;
   request: string;
   understanding: Understanding;
@@ -258,6 +258,15 @@ export async function intakePreview(text: string) {
 }
 
 /** Diagnostic: one tiny call to the LLM, reporting success without exposing the key. */
+export function llmFallbackInfo() {
+  return {
+    fallback_configured: Boolean(process.env.LLM_FALLBACK_KEY && process.env.LLM_FALLBACK_KEY.trim().length >= 10),
+    fallback_model: process.env.LLM_FALLBACK_MODEL || 'llama-3.3-70b-versatile',
+    gemini_paused: Date.now() < geminiPausedUntil,
+    cached_answers: intakeCache.size,
+  };
+}
+
 export async function llmHealth(): Promise<{ configured: boolean; key_kind: string | null; model: string; ok: boolean; ms: number; error: string | null; last_error: string | null }> {
   const key = geminiKey();
   const kind = key ? (key.startsWith('AQ.') ? 'AQ-key' : 'AIza-key') : null;
@@ -292,14 +301,9 @@ interface LlmIntake {
  * seen, and maps it to the closest archetype plus extra subsystems. The
  * deterministic engine still does every number, price and check.
  */
-async function geminiUnderstand(text: string): Promise<LlmIntake | null> {
-  const key = geminiKey();
-  if (!key) return null;
-  try {
-    // Loaded lazily so the agent (and its tests) run without the SDK or a key.
-    const { Type } = await import('@google/genai');
-    const types = ROBOT_BLUEPRINTS.map((b) => `${b.value} (${b.label})`);
-    const prompt = `You are the intake step of a quoting agent used by electronics shops in Jordan.
+function intakePrompt(text: string): string {
+  const types = ROBOT_BLUEPRINTS.map((b) => `${b.value} (${b.label})`);
+  return `You are the intake step of a quoting agent used by electronics shops in Jordan.
 A shop owner (typing a customer's request) or a student/hobbyist/parent typed a request, often in Jordanian Arabic. The agent builds ANY electronics project: robots, and also sensing, alarm, IoT, smart-home, access-control, health, farming and measurement projects. Decide:
 - in_scope: be generous. True for anything that could be built with electronics, a microcontroller, motors or sensors, however unusual (an e-bike conversion, a CNC, a smart mirror, a toy, a farm sensor). False only when the request is not something to build at all (buy a laptop, a recipe, a football question).
 - refuse: true only if the device is meant to hurt people or is illegal (signal jammer, stun gun, explosive trigger, card skimmer, hidden spying device). Then the agent declines.
@@ -313,73 +317,181 @@ A shop owner (typing a customer's request) or a student/hobbyist/parent typed a 
 - reasoning: one short English sentence explaining the mapping.
 Examples: "بدي روبوت متبع خط بأقل من 60 دينار" -> line_follower, 60. "بدي سيارة بتتحكم فيها من التلفون، ميزانيتي 40" -> rc_car, 40, bluetooth. "robot that waters plants, 70 JD" -> custom, 70, [pump]. "بدي مشروع حساس غاز بيطلق انذار" -> smart_device, 0, [gas_sensor, buzzer]. "باب بيفتح ببصمة بـ 40 دينار" -> smart_device, 40, [fingerprint, lock, relay]. "محطة طقس بتبعت على التلفون" -> smart_device, 0, [temp_sensor, wifi, display]. "ري ذكي للحديقة" -> smart_device, 0, [soil_sensor, pump, relay]. "جهاز تشويش على الشبكة" -> refuse.
 Request: """${text.slice(0, 800)}"""`;
-    const response = await Promise.race([
-      withGemini<{ text?: string }>(key, (ai, model) => ai.models.generateContent({
-        model,
-        contents: prompt,
-        config: {
-          temperature: 0,
-          // Intake is a classification task: minimal thinking, lower cost and latency.
-          ...modelConfig(model),
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              in_scope: { type: Type.BOOLEAN },
-              refuse: { type: Type.BOOLEAN },
-              portable: { type: Type.BOOLEAN },
-              mains: { type: Type.BOOLEAN },
-              named_parts: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    name: { type: Type.STRING },
-                    iface: { type: Type.STRING, enum: ['i2c', 'uart', 'spi', 'analog', 'digital_in', 'digital_out', 'pwm', 'unknown'] },
-                    supply_v: { type: Type.NUMBER },
-                    price_jod: { type: Type.NUMBER },
-                    purpose: { type: Type.STRING },
-                  },
-                  required: ['name', 'iface', 'supply_v', 'price_jod', 'purpose'],
+}
+
+/** Turns the model's JSON into the intake, clamping every field. */
+function parseIntake(raw: string): LlmIntake | null {
+  const parsed = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, '')) as Record<string, unknown>;
+  const type = String(parsed.robot_type ?? '');
+  return {
+    in_scope: parsed.in_scope !== false,
+    refuse: parsed.refuse === true,
+    portable: parsed.portable === true,
+    mains: parsed.mains === true,
+    named_parts: Array.isArray(parsed.named_parts)
+      ? (parsed.named_parts as Array<Record<string, unknown>>).slice(0, 4).map((p) => ({
+          name: String(p.name ?? '').slice(0, 60),
+          iface: String(p.iface ?? 'unknown'),
+          supply_v: Number(p.supply_v) || 0,
+          price_jod: Math.min(200, Math.max(0, Number(p.price_jod) || 0)),
+          purpose: String(p.purpose ?? '').slice(0, 80),
+        })).filter((p) => p.name)
+      : [],
+    robot_type: ROBOT_BLUEPRINTS.some((b) => b.value === type) ? (type as RobotType) : null,
+    budget_jod: Number(parsed.budget_jod) > 0 ? Math.round(Number(parsed.budget_jod)) : null,
+    extra_roles: Array.isArray(parsed.extra_roles) ? (parsed.extra_roles as string[]).filter((r) => EXTRA_ROLE_OPTIONS.includes(r)) : [],
+    bluetooth: Boolean(parsed.bluetooth),
+    reasoning: String(parsed.reasoning ?? '').slice(0, 300),
+  };
+}
+
+// ---- Reliability: retry, remember answers, pause a failing model ----------
+const intakeCache = new Map<string, { r: LlmIntake; engine: 'gemini' | 'fallback' }>();
+let geminiPausedUntil = 0;
+let geminiFailures = 0;
+export let lastIntakeEngine: 'gemini' | 'fallback' | null = null;
+
+const transient = (msg: string) => /timeout|429|500|502|503|504|overloaded|unavailable|ECONNRESET|fetch failed|network|deadline|RESOURCE_EXHAUSTED/i.test(msg);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function geminiOnce(text: string, key: string): Promise<LlmIntake | null> {
+  const { Type } = await import('@google/genai');
+  const prompt = intakePrompt(text);
+  const response = await Promise.race([
+    withGemini<{ text?: string }>(key, (ai, model) => ai.models.generateContent({
+      model,
+      contents: prompt,
+      config: {
+        temperature: 0,
+        // Intake is a classification task: minimal thinking, lower cost and latency.
+        ...modelConfig(model),
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            in_scope: { type: Type.BOOLEAN },
+            refuse: { type: Type.BOOLEAN },
+            portable: { type: Type.BOOLEAN },
+            mains: { type: Type.BOOLEAN },
+            named_parts: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  name: { type: Type.STRING },
+                  iface: { type: Type.STRING, enum: ['i2c', 'uart', 'spi', 'analog', 'digital_in', 'digital_out', 'pwm', 'unknown'] },
+                  supply_v: { type: Type.NUMBER },
+                  price_jod: { type: Type.NUMBER },
+                  purpose: { type: Type.STRING },
                 },
+                required: ['name', 'iface', 'supply_v', 'price_jod', 'purpose'],
               },
-              robot_type: { type: Type.STRING, enum: ROBOT_BLUEPRINTS.map((b) => b.value) },
-              budget_jod: { type: Type.NUMBER },
-              extra_roles: { type: Type.ARRAY, items: { type: Type.STRING, enum: EXTRA_ROLE_OPTIONS } },
-              bluetooth: { type: Type.BOOLEAN },
-              reasoning: { type: Type.STRING },
             },
-            required: ['in_scope', 'refuse', 'robot_type', 'budget_jod', 'extra_roles', 'bluetooth', 'portable', 'mains', 'reasoning'],
+            robot_type: { type: Type.STRING, enum: ROBOT_BLUEPRINTS.map((b) => b.value) },
+            budget_jod: { type: Type.NUMBER },
+            extra_roles: { type: Type.ARRAY, items: { type: Type.STRING, enum: EXTRA_ROLE_OPTIONS } },
+            bluetooth: { type: Type.BOOLEAN },
+            reasoning: { type: Type.STRING },
           },
+          required: ['in_scope', 'refuse', 'robot_type', 'budget_jod', 'extra_roles', 'bluetooth', 'portable', 'mains', 'reasoning'],
         },
-      })),
-      new Promise<null>((_, reject) => setTimeout(() => reject(new Error('timeout')), 12000)),
-    ]);
-    if (!response || !('text' in response) || !response.text) return null;
-    const parsed = JSON.parse(response.text) as Record<string, unknown>;
-    const type = String(parsed.robot_type ?? '');
-    return {
-      in_scope: parsed.in_scope !== false,
-      refuse: parsed.refuse === true,
-      portable: parsed.portable === true,
-      mains: parsed.mains === true,
-      named_parts: Array.isArray(parsed.named_parts)
-        ? (parsed.named_parts as Array<Record<string, unknown>>).slice(0, 4).map((p) => ({
-            name: String(p.name ?? '').slice(0, 60),
-            iface: String(p.iface ?? 'unknown'),
-            supply_v: Number(p.supply_v) || 0,
-            price_jod: Math.min(200, Math.max(0, Number(p.price_jod) || 0)),
-            purpose: String(p.purpose ?? '').slice(0, 80),
-          })).filter((p) => p.name)
-        : [],
-      robot_type: ROBOT_BLUEPRINTS.some((b) => b.value === type) ? (type as RobotType) : null,
-      budget_jod: Number(parsed.budget_jod) > 0 ? Math.round(Number(parsed.budget_jod)) : null,
-      extra_roles: Array.isArray(parsed.extra_roles) ? (parsed.extra_roles as string[]).filter((r) => EXTRA_ROLE_OPTIONS.includes(r)) : [],
-      bluetooth: Boolean(parsed.bluetooth),
-      reasoning: String(parsed.reasoning ?? '').slice(0, 300),
-    };
+      },
+    })),
+    new Promise<null>((_, reject) => setTimeout(() => reject(new Error('timeout')), 12000)),
+  ]);
+  if (!response || !('text' in response) || !response.text) return null;
+  return parseIntake(response.text);
+}
+
+/**
+ * Second model for when Gemini is down or rate-limited: any OpenAI-compatible
+ * chat API (Groq by default; set LLM_FALLBACK_URL / LLM_FALLBACK_MODEL for
+ * another), asked for the same JSON. Needs LLM_FALLBACK_KEY.
+ */
+async function fallbackOnce(text: string): Promise<LlmIntake | null> {
+  const key = process.env.LLM_FALLBACK_KEY;
+  if (!key || key.trim().length < 10) return null;
+  const url = process.env.LLM_FALLBACK_URL || 'https://api.groq.com/openai/v1/chat/completions';
+  const model = process.env.LLM_FALLBACK_MODEL || 'llama-3.3-70b-versatile';
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model,
+        temperature: 0,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: 'Answer with one JSON object only, with exactly these keys: in_scope (boolean), refuse (boolean), robot_type (string), budget_jod (number), extra_roles (array of strings), bluetooth (boolean), portable (boolean), mains (boolean), named_parts (array of {name, iface, supply_v, price_jod, purpose}), reasoning (string).' },
+          { role: 'user', content: intakePrompt(text) },
+        ],
+      }),
+    });
+    if (!res.ok) throw new Error(`fallback ${res.status}`);
+    const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+    const content = data.choices?.[0]?.message?.content;
+    return content ? parseIntake(content) : null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * LLM intake. Reads any request, including ones the rules have never seen,
+ * and maps it to the closest archetype plus extra subsystems. The
+ * deterministic engine still does every number, price and check.
+ *
+ * Reliability: the same request is answered from memory; Gemini gets a
+ * second try after a short wait on a temporary error (timeout, 429, 5xx);
+ * after three failures in a row it is paused for a minute; meanwhile the
+ * fallback model answers, and when no model answers the rules carry on alone.
+ */
+async function geminiUnderstand(text: string): Promise<LlmIntake | null> {
+  const cacheKey = text.trim().toLowerCase();
+  const hit = intakeCache.get(cacheKey);
+  if (hit) {
+    lastIntakeEngine = hit.engine;
+    return hit.r;
+  }
+  const remember = (r: LlmIntake | null, engine: 'gemini' | 'fallback') => {
+    if (r) {
+      lastIntakeEngine = engine;
+      if (intakeCache.size > 300) intakeCache.delete(intakeCache.keys().next().value!);
+      intakeCache.set(cacheKey, { r, engine });
+    }
+    return r;
+  };
+  const key = geminiKey();
+  if (key && Date.now() >= geminiPausedUntil) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const r = await geminiOnce(text, key);
+        geminiFailures = 0;
+        if (r) return remember(r, 'gemini');
+        break;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        lastLlmError = msg.slice(0, 300);
+        if (attempt === 0 && transient(msg)) {
+          await sleep(700 + Math.random() * 500);
+          continue;
+        }
+        break;
+      }
+    }
+    geminiFailures += 1;
+    if (geminiFailures >= 3) {
+      geminiPausedUntil = Date.now() + 60_000;
+      geminiFailures = 0;
+    }
+  }
+  try {
+    return remember(await fallbackOnce(text), 'fallback');
   } catch (err) {
-    lastLlmError = (err instanceof Error ? err.message : String(err)).slice(0, 300);
+    lastLlmError = `${lastLlmError ?? ''} | ${(err instanceof Error ? err.message : String(err)).slice(0, 200)}`;
     return null;
   }
 }
@@ -632,10 +744,13 @@ async function checkAndFix(run: AgentRun) {
   run.checks = runChecks(run.items, run.budget_jod ?? 0, run.totals.parts_jod, run.features ?? []);
 }
 
-async function fitBudget(run: AgentRun, robotType: RobotType) {
+/**
+ * An assumed budget is our guess, not the customer's limit: when the right
+ * parts still cost more after every safe downgrade, raise it to fit them
+ * instead of failing the budget check.
+ */
+function raiseAssumedBudget(run: AgentRun) {
   recomputeTotals(run);
-  // An assumed budget is our guess, not the customer's limit: raise it to fit
-  // the right parts instead of downgrading them.
   if (run.understanding?.budget_assumed && run.totals.parts_jod > (run.budget_jod ?? 0)) {
     run.budget_jod = Math.ceil((run.totals.parts_jod * 1.1) / 5) * 5;
     run.understanding.budget_jod = run.budget_jod;
@@ -645,6 +760,15 @@ async function fitBudget(run: AgentRun, robotType: RobotType) {
       run.understanding.assumptions_en[note] = `No budget was given, so I set it from the right parts: ${run.budget_jod} JD. Change it on the quote if you like.`;
     }
   }
+}
+
+async function fitBudget(run: AgentRun, robotType: RobotType) {
+  await fitBudgetInner(run, robotType);
+  raiseAssumedBudget(run);
+}
+
+async function fitBudgetInner(run: AgentRun, robotType: RobotType) {
+  recomputeTotals(run);
   const budget = run.budget_jod ?? 0;
   if (run.totals.parts_jod <= budget) return;
   const started = Date.now();
@@ -833,7 +957,7 @@ function emptyRun(message: string, stores: StoreName[]): AgentRun {
     created_at: now,
     updated_at: now,
     status: 'needs_input',
-    engine: geminiKey() ? 'gemini+rules' : 'rules',
+    engine: geminiKey() || process.env.LLM_FALLBACK_KEY ? 'gemini+rules' : 'rules',
     messages: [{ from: 'owner', text: message, at: now }],
     request: message,
     understanding: understandRequest(message),
@@ -1064,6 +1188,7 @@ function shapeDevice(run: AgentRun, u: Understanding) {
   if (has('solar_panel') && watts >= 10) {
     setPart(run, 'solar_panel', 'SOLAR-20W', `A ${watts} W panel was asked for`);
     if (has('servo')) setPart(run, 'servo', 'MG996R', 'A 20 W panel weighs about 1.5 kg: needs a high-torque servo (and a balanced mount)');
+    for (const it of run.items) if (it.role === 'solar_panel' || (it.role === 'servo' && it.model === 'MG996R')) it.locked = true;
   } else if (has('solar_panel') && run.items.some((i) => i.role === 'servo' && i.model === 'MG996R')) setPart(run, 'servo', 'MG90S', 'Light enough panel: a metal-gear micro servo turns it');
   // A DC motor on a 5 V adapter: a low-voltage driver loses less than an L298N.
   if (has('drive_motor') && run.items.some((i) => i.role === 'motor_driver' && i.model === 'L298N')) setPart(run, 'motor_driver', 'TB6612FNG', 'Runs the motor from 5 V with little voltage loss');
@@ -1223,6 +1348,8 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
   const llm = await geminiUnderstand(run.request);
   let usedLlm = false;
   let llmParts: LlmIntake['named_parts'] = [];
+  // Which model actually answered (the fallback when Gemini was down; nothing: rules only).
+  run.engine = llm ? (lastIntakeEngine === 'fallback' ? 'fallback+rules' : 'gemini+rules') : 'rules';
   if (llm) {
     usedLlm = true;
     // Numbers the rules read from explicit currency/cues win; the LLM fills gaps
@@ -1436,12 +1563,12 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
   const errors = [...new Set(results.flatMap((r) => r.errors))].slice(0, 4);
   step(run, {
     step: 'search',
-    title_en: 'Search & compare stores',
-    title_ar: 'البحث ومقارنة المتاجر',
-    decided_en: `Priced ${run.items.filter((i) => !i.owned).length} parts across ${run.stores.length} stores: ${run.totals.live_priced} with live local prices, ${run.totals.estimated} estimated. Picked the cheapest in-stock live offer first, else the cheapest estimate.`,
-    decided_ar: `سعّرت ${run.items.filter((i) => !i.owned).length} قطعة على ${run.stores.length} متاجر: ${run.totals.live_priced} بسعر مباشر من متجر محلي و${run.totals.estimated} تقديرية. اخترت أرخص عرض محلي متوفر أولاً، وإلا أرخص تقدير.`,
+    title_en: 'Search & compare prices',
+    title_ar: 'البحث ومقارنة الأسعار',
+    decided_en: `Priced ${run.items.filter((i) => !i.owned).length} parts: ${run.totals.live_priced} with a live distributor price (Mouser / DigiKey), ${run.totals.estimated} at the market estimate. A live in-stock price is quoted when it is within 30 % of the market estimate; the others stay as options on each part.`,
+    decided_ar: `سعّرت ${run.items.filter((i) => !i.owned).length} قطعة: ${run.totals.live_priced} بسعر مباشر من موزّع (Mouser / DigiKey) و${run.totals.estimated} بسعر السوق التقديري. بعتمد السعر المباشر المتوفر إذا كان ضمن 30% من سعر السوق، والباقي بيضلوا خيارات على كل قطعة.`,
     based_on: 'Price, stock, spec fit within the budget',
-    tool: 'Store & spec search (Mikroelektron, Waslleh live; Temu, Alibaba, Amazon estimates)',
+    tool: 'Price search (Mouser and DigiKey APIs live; market estimate; AliExpress, Alibaba, Amazon links)',
     output: `${liveStores} live store answers${errors.length ? `; issues: ${errors.join(' | ')}` : ''}. Total ${run.totals.parts_jod.toFixed(2)} JD`,
   }, started);
 
