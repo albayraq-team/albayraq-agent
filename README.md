@@ -73,7 +73,7 @@ Paste any of these into the live site:
 
 ➕ 15 more Jordanian-Arabic requests and 9 unusual inputs: [`agent/scenarios.json`](agent/scenarios.json)
 
-➕ **280 varied requests** (dialect, English, Arabic digits, odd projects, harmful and off-topic ones) with an automatic judge: [`agent/corpus.json`](agent/corpus.json), run with `tsx scripts/test-corpus.ts`. Three of its sets were written *before* looking at how the agent handles them, to measure honestly: the rules alone first got 65 %, 58 % and 50 % of them right; after fixing the general patterns (not the sentences) all 280 pass. With Gemini on, unseen requests are understood by the model first.
+➕ **239 varied requests** (dialect, English, Arabic digits, odd projects, harmful and off-topic ones) with an automatic judge: [`agent/corpus.json`](agent/corpus.json), run with `tsx scripts/test-corpus.ts`. Three of its sets were written *before* looking at how the agent handles them, to measure honestly: the rules alone first got 65 %, 58 % and 50 % of them right; after fixing the general patterns (not the sentences) all 239 pass. With Gemini on, unseen requests are understood by the model first.
 
 ## 📋 Requirements · المتطلبات
 
