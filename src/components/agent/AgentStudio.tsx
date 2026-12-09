@@ -32,6 +32,7 @@ import {
   ClipboardCheck,
   Cpu,
   Download,
+  Clock3,
   ExternalLink,
   FileText,
   ListChecks,
@@ -531,6 +532,10 @@ export function AgentStudio() {
   const verification = run?.trace.filter((s) => s.step === 'export' && /verif/i.test(s.title_en)).at(-1);
   const streaming = busy && (liveSteps.length > 0 || pendingRun !== null || !run || run.status === 'needs_input');
 
+  // Agent time for this quote: every step's duration up to the approval point.
+  const quoteSeconds = run && run.status !== 'needs_input'
+    ? Math.max(0.1, Math.round(run.trace.filter((st) => st.step !== 'export').reduce((sum, st) => sum + (st.ms ?? 0), 0) / 100) / 10)
+    : null;
   const summaryLine = run
     ? ar
       ? `اختار ${run.items.filter((i) => !i.virtual).length} قطع، فحص ${checks.length} شروط${fixes ? `، وصلّح ${fixes} ${fixes === 1 ? 'مشكلة' : 'مشاكل'} لحاله` : ''}${run.totals.live_priced ? `، و${run.totals.live_priced} أسعار مباشرة` : ''}.`
@@ -668,6 +673,13 @@ export function AgentStudio() {
                 <StatusPill status={run.status} t={t} />
               </div>
               <p className="text-sm text-muted leading-relaxed">{summaryLine}</p>
+              {quoteSeconds !== null ? (
+                <div className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-emerald-300/25 bg-emerald-300/[0.07] px-3 py-1.5 text-xs">
+                  <Clock3 className="size-3.5 text-emerald-300" />
+                  <span className="text-emerald-200">{ar ? `العرض جهز خلال ${quoteSeconds} ثانية` : `Quote ready in ${quoteSeconds} s`}</span>
+                  <span className="text-faint">{ar ? '· يدوياً: 45–60 دقيقة' : '· by hand: 45–60 min'}</span>
+                </div>
+              ) : null}
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-xl bg-white/[0.05] px-2 py-3">
                   <div className="text-[11px] text-faint">{t.total}</div>
