@@ -1105,6 +1105,7 @@ const KNOWN_OUTSIDE: Record<string, { iface: string; supply_v: number; price: nu
   TIREPRESSURESENSOR: { iface: 'analog', supply_v: 5, price: 12, purpose: '0–100 psi pressure transducer with a valve adapter' },
   GEIGERCOUNTERKIT: { iface: 'digital_in', supply_v: 5, price: 45, purpose: 'Geiger counter kit with GM tube, one pulse per particle' },
   FUELLEVELSENDER: { iface: 'analog', supply_v: 5, price: 10, purpose: 'float-arm fuel level sender (variable resistor)' },
+  EMGMUSCLESENSOR: { iface: 'analog', supply_v: 5, price: 22, purpose: 'muscle (EMG) sensor with skin electrodes; reads muscle effort' },
   ANEMOMETER: { iface: 'digital_in', supply_v: 5, price: 18, purpose: 'wind speed, one pulse per turn' },
   FLEXSENSOR: { iface: 'analog', supply_v: 5, price: 6, purpose: 'bend sensor, with a 10 kΩ divider resistor' },
   REEDSWITCH: { iface: 'digital_in', supply_v: 5, price: 1, purpose: 'door open/closed switch with magnet' },
@@ -1447,6 +1448,20 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
     await fitBudget(run, robotType);
     recomputeTotals(run);
     run.checks = runChecks(run.items, run.budget_jod ?? budget, run.totals.parts_jod, run.features ?? []);
+  }
+  // Still over after every safe downgrade: say plainly that this is the
+  // cheapest build that works, and what would fit the budget instead.
+  const over = run.checks.find((c) => c.id === 'budget' && c.status === 'fail');
+  if (over) {
+    const smaller: Partial<Record<RobotType, [string, string]>> = {
+      hexapod: ['a 4-legged walker with 8 servos, or a wheeled robot', 'روبوت بأربع أرجل و8 سيرفوهات، أو روبوت بعجلات'],
+      quadruped: ['a 4-legged walker with 8 servos (2 per leg), or a wheeled robot', 'روبوت بأربع أرجل و8 سيرفوهات (2 لكل رجل)، أو روبوت بعجلات'],
+      humanoid: ['a robot arm or a wheeled robot', 'ذراع روبوت أو روبوت بعجلات'],
+      drone: ['a wheeled robot or a smaller 3-inch drone', 'روبوت بعجلات أو درون أصغر 3 إنش'],
+    };
+    const alt = smaller[robotType];
+    over.detail_en += ` This is already the cheapest build that works safely (no part can be swapped for a cheaper one without failing a check).${alt ? ` Within ${run.budget_jod} JD: ${alt[0]}.` : ''}`;
+    over.detail_ar += ` هاي أرخص نسخة بتشتغل بأمان (ولا قطعة بتنفع تتبدل بأرخص منها بدون ما يفشل فحص).${alt ? ` بحدود ${run.budget_jod} دينار بنفع: ${alt[1]}.` : ''}`;
   }
   designOutputs(run);
   run.alternatives = alternativesFor(robotType, run.items);
