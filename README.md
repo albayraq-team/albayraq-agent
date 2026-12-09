@@ -258,6 +258,7 @@ Two AI models help **understand** requests: **Gemini 3.5 Flash-Lite** first, and
 |---|---|
 | 📘 [Technical description](docs/TECHNICAL.md) · [PDF, 2 pages](docs/TECHNICAL.pdf) | Architecture, tools, AI model and why, human approval point, what was and wasn't built, monthly cost |
 | 📗 [الشرح التقني بالعربي · PDF، صفحتين](docs/TECHNICAL_AR.pdf) | نفس الشرح التقني باللغة العربية |
+| 🏗️ [System architecture](docs/ARCHITECTURE.md) · [PDF, 1 page](docs/ARCHITECTURE.pdf) | The architecture on its own page: components, agent loop, one request end to end, deployment |
 | 🗃️ [Data source statement](docs/DATA.md) · [PDF, 1 page](docs/DATA.pdf) | Open and synthetic data only; the app collects no personal data |
 
 <p align="center"><sub>Built for RoboCraft 2.0.0 · IEEE RAS Jadara · SMB track</sub></p>
