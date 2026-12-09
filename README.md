@@ -73,7 +73,7 @@ Paste any of these into the live site:
 
 ➕ 15 more Jordanian-Arabic requests and 9 unusual inputs: [`agent/scenarios.json`](agent/scenarios.json)
 
-➕ **239 varied requests** (dialect, English, Arabic digits, odd projects, harmful and off-topic ones) with an automatic judge: [`agent/corpus.json`](agent/corpus.json), run with `tsx scripts/test-corpus.ts`. Three of its sets were written *before* looking at how the agent handles them, to measure honestly: the rules alone first got 65 %, 58 % and 50 % of them right; after fixing the general patterns (not the sentences) all 239 pass. With Gemini on, unseen requests are understood by the model first.
+➕ **279 varied requests** (dialect, English, Arabic digits, odd projects, harmful and off-topic ones) with an automatic judge: [`agent/corpus.json`](agent/corpus.json), run with `tsx scripts/test-corpus.ts`. Four of its sets were written *before* looking at how the agent handles them, to measure honestly: the rules alone first got 65 %, 58 %, 50 % and 43 % of them right; after fixing the general patterns (not the sentences) all 279 pass. With Gemini on, unseen requests are understood by the model first.
 
 ## 📋 Requirements · المتطلبات
 
@@ -154,7 +154,7 @@ Nothing breaks. Every outside call has a time limit and a fallback, and the quot
 | 🧾 **Parts list** | Prices, store links, and a *live* or *estimate* label on each part |
 | 🔍 **Checks** | Voltage, current, signal levels, pins, wireless features on the board, servo size for the frame, budget, and the fixes the agent made |
 | 🔌 **Wiring** | A picture of the real parts with numbered wires, plus a schematic |
-| 💻 **Code** | Starter code for the board, the libraries to install, and how to upload. Every sketch generated for the corpus passes a compile check (`tsx scripts/test-firmware.ts`, 210 sketches across Uno, Nano, ESP32, Pico W and STM32) |
+| 💻 **Code** | Starter code for the board, the libraries to install, and how to upload. Every sketch generated for the corpus passes a compile check (`tsx scripts/test-firmware.ts`, 249 sketches across Uno, Nano, ESP32, Pico W and STM32) |
 | 🖨️ **Chassis, three ways** | A 3-D printable **STL**, a laser-cut **DXF** sheet (3 mm acrylic or plywood), and an editable **OpenSCAD** file, plus a sharp **2400 × 1600 picture** of the expected robot or box and an interactive 3-D view (WebGL, real depth, clean edges) |
 | 📦 **Enclosure for projects that stay in one place** | A printed box sized to the parts: boards on the floor, screen windows and sensor openings in the lid, distance sensors in the front wall, USB / DC and cable holes at the back, vents where sensors need air, four screw posts. Laser version: two plates on M3 spacers |
 | 📐 **Engineering check** | Every design is checked before you print: closed (watertight) mesh, fits a 220 × 220 mm printer (decks that are too long are split with a splice plate), holes clear of each other, weight and balance point, steepest ramp it can climb, top speed, sensor heights, and sumo class size. Board hole patterns and screw sizes (M2 / M2.5 / M3) come from the makers' drawings |
