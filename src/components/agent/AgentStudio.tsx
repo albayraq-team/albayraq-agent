@@ -50,6 +50,7 @@ import { Viewer3D, type ViewerPart } from '@/src/components/agent/Viewer3D';
 import { agentApi, type AgentCheck, type AgentRunView, type AgentStep, type ItemEdit } from '@/src/lib/agentApi';
 import { useLang } from '@/src/lib/i18n';
 import { ROLE_HELP, agentNote, robotLabel, roleLabel } from '@/src/lib/labels';
+import { storeSearchLinks } from '@/src/lib/planner';
 import { FlyingBird } from '@/src/components/brand/FlyingBird';
 import { useMode, useShopLink, useShopSettings, type Mode } from '@/src/lib/mode';
 import { cn } from '@/src/lib/utils';
@@ -831,6 +832,14 @@ export function AgentStudio() {
                           ) : null}
                         </div>
                         <div className="font-medium" dir="ltr" style={{ textAlign: ar ? 'right' : 'left' }}>{item.name}</div>
+                        {!item.owned ? (
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-faint">
+                            <span>{ar ? 'ابحث عنها:' : 'Find it:'}</span>
+                            {storeSearchLinks(item.name, item.model).map((l) => (
+                              <a key={l.store} href={l.url} target="_blank" rel="noreferrer" className="hover:text-signal underline decoration-white/20 underline-offset-2">{l.label}</a>
+                            ))}
+                          </div>
+                        ) : null}
                         {mode === 'maker' && ROLE_HELP[item.role] ? <div className="mt-0.5 text-xs leading-relaxed text-muted">{ROLE_HELP[item.role][lang]}</div> : null}
                         {item.added_by_agent ? (() => {
                           const note = agentNote(item.added_by_agent, ar ? 'ar' : 'en');

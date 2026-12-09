@@ -80,6 +80,25 @@ export const STORE_META: Record<
   },
 };
 
+/** The five stores named in the proposal: searched by link for every part (their sites block automated price reads). */
+export const SEARCH_LINK_STORES: StoreName[] = ['mikroelectron', 'waslleh', 'temu', 'alibaba', 'amazon'];
+
+// Real manufacturer part numbers worth searching by model; everything else
+// (catalog keys like "2S-2200" or "CHASSIS-2WD") is searched by its name.
+export const REAL_MODELS = /^(L298N|TB6612FNG|DRV8833|BTS7960|MDD10A|HC-SR04|VL53L0X|TF-LUNA|RPLIDAR-A1|TCRT5000|QTR-8RC|MPU6050|MPU9250|BNO085|ESP32-CAM|HC-05|NRF24L01|PCA9685|SG90|MG90S|MG996R|DS3218|ST3215|LM2596|MP1584|T200|MQ-\d+|DHT\d+|DS18B20|BME280|SHT31|AHT20|MAX3010\d|INA219|ACS712|HX711|RC522|AS608|SIM800L|NEO-\dM|DS3231|SSD1306|TM1637|MAX7219)/i;
+
+export function partQuery(name: string, model: string): string {
+  const m = model.match(REAL_MODELS);
+  if (m) return m[1].toUpperCase();
+  return name.replace(/[()×]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Search links for one part in the five proposal stores. */
+export function storeSearchLinks(name: string, model: string): Array<{ store: StoreName; label: string; url: string }> {
+  const q = encodeURIComponent(partQuery(name, model));
+  return SEARCH_LINK_STORES.map((store) => ({ store, label: STORE_META[store].label, url: `${STORE_META[store].url}${q}` }));
+}
+
 export function round(n: number, digits = 2): number {
   const f = 10 ** digits;
   return Math.round(n * f) / f;

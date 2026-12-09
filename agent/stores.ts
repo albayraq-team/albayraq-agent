@@ -11,13 +11,16 @@
 // The WooCommerce/Shopify readers below are kept for a shop that wants to
 // plug in its own online store later; they are not used by default.
 
-import { STORE_META, round } from '../src/lib/planner.ts';
+import { STORE_META, partQuery, round } from '../src/lib/planner.ts';
 import type { StoreName, StoreOffer } from '../src/types.ts';
 
 export const LIVE_STORES: StoreName[] = [];
 /** Live distributor APIs: their prices are real (in-stock, with a product link). */
 export const LIVE_APIS: StoreName[] = ['mouser', 'digikey', 'farnell'];
-export const DEFAULT_AGENT_STORES: StoreName[] = ['market', 'mouser', 'digikey', 'farnell', 'aliexpress', 'alibaba', 'amazon'];
+// Priced offers: the market estimate and the live distributor APIs. The five
+// proposal stores (Mikroelektron, Waslleh, Temu, Alibaba, Amazon) come with
+// every part as search links (storeSearchLinks), never with an invented price.
+export const DEFAULT_AGENT_STORES: StoreName[] = ['market', 'mouser', 'digikey', 'farnell'];
 
 export function farnellEnabled(): boolean {
   const key = process.env.FARNELL_API_KEY;
@@ -541,14 +544,8 @@ function estimateOffer(store: StoreName, catalogPriceJod: number, query: string,
   };
 }
 
-// Real manufacturer part numbers worth searching by model; everything else
-// (catalog keys like "2S-2200" or "CHASSIS-2WD") is searched by its name.
-const REAL_MODELS = /^(L298N|TB6612FNG|DRV8833|BTS7960|MDD10A|HC-SR04|VL53L0X|TF-LUNA|RPLIDAR-A1|TCRT5000|QTR-8RC|MPU6050|MPU9250|BNO085|ESP32-CAM|HC-05|NRF24L01|PCA9685|SG90|MG90S|MG996R|DS3218|ST3215|LM2596|MP1584|T200)/i;
-
 export function searchQuery(part: { name: string; model: string }): string {
-  const m = part.model.match(REAL_MODELS);
-  if (m) return m[1].toUpperCase();
-  return part.name.replace(/[()×]/g, ' ').replace(/\s+/g, ' ').trim();
+  return partQuery(part.name, part.model);
 }
 
 /**

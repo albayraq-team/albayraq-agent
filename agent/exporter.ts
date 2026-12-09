@@ -3,6 +3,7 @@
 // wiring schematic (SVG + CSV), starter code, a formatted cost report (HTML),
 // and one ZIP holding all of them.
 
+import { SEARCH_LINK_STORES, STORE_META, storeSearchLinks } from '../src/lib/planner.ts';
 import { guideMarkdown } from './buildguide.ts';
 import { renderPictorialSvg } from './pictorial.ts';
 import { chassisDxf, chassisScad, expectedCuts, layoutSheet, readDxf, readScad } from './cad.ts';
@@ -43,7 +44,7 @@ const escapeHtml = (s: unknown) =>
 
 export function quoteCsv(run: AgentRun): string {
   const rows: unknown[][] = [
-    ['#', 'Role', 'Part', 'Model', 'Qty to buy', 'Unit JOD', 'Line JOD', 'Store', 'Price source', 'Stock', 'Link'],
+    ['#', 'Role', 'Part', 'Model', 'Qty to buy', 'Unit JOD', 'Line JOD', 'Store', 'Price source', 'Stock', 'Link', ...SEARCH_LINK_STORES.map((st) => `Search ${STORE_META[st].label}`)],
   ];
   run.items.filter((i) => !i.virtual).forEach((item, idx) => {
     rows.push([
@@ -58,6 +59,7 @@ export function quoteCsv(run: AgentRun): string {
       item.price_source,
       item.offer?.availability ?? '',
       item.offer?.product_url ?? '',
+      ...storeSearchLinks(item.name, item.model).map((l) => l.url),
     ]);
   });
   rows.push([]);
@@ -150,7 +152,7 @@ export function reportHtml(run: AgentRun): string {
   const rows = run.items
     .filter((i) => !i.virtual)
     .map(
-      (i, idx) => `<tr><td>${idx + 1}</td><td><b>${escapeHtml(i.name)}</b><br><span class="muted">${escapeHtml(i.model)} · ${escapeHtml(i.role)}</span>${i.added_by_agent ? `<br><span class="agent">${escapeHtml(i.added_by_agent)}</span>` : ''}${i.unverified ? `<br><span class="agent" style="color:#b45309">⚠ مواصفات غير مؤكدة، طابقها مع الداتاشيت / specs not verified${i.datasheet ? ` · <a href="${escapeHtml(i.datasheet)}">datasheet</a>` : ''}</span>` : ''}</td><td class="num">${i.purchase_quantity}</td><td class="num">${i.unit_jod.toFixed(2)}</td><td class="num"><b>${i.line_jod.toFixed(2)}</b></td><td>${i.owned ? 'عند الزبون / owned' : i.offer ? `<a href="${escapeHtml(i.offer.product_url)}">${escapeHtml(i.offer.store === 'market' ? 'سعر السوق / market' : i.offer.label)}</a>` : '—'}<br><span class="tag ${i.price_source}">${i.price_source === 'live' ? 'سعر مباشر / live' : i.price_source === 'owned' ? 'owned' : 'تقديري / estimate'}</span></td></tr>`,
+      (i, idx) => `<tr><td>${idx + 1}</td><td><b>${escapeHtml(i.name)}</b><br><span class="muted">${escapeHtml(i.model)} · ${escapeHtml(i.role)}</span>${i.added_by_agent ? `<br><span class="agent">${escapeHtml(i.added_by_agent)}</span>` : ''}<br><span class="muted">${storeSearchLinks(i.name, i.model).map((l) => `<a href="${escapeHtml(l.url)}">${escapeHtml(l.label)}</a>`).join(' · ')}</span>${i.unverified ? `<br><span class="agent" style="color:#b45309">⚠ مواصفات غير مؤكدة، طابقها مع الداتاشيت / specs not verified${i.datasheet ? ` · <a href="${escapeHtml(i.datasheet)}">datasheet</a>` : ''}</span>` : ''}</td><td class="num">${i.purchase_quantity}</td><td class="num">${i.unit_jod.toFixed(2)}</td><td class="num"><b>${i.line_jod.toFixed(2)}</b></td><td>${i.owned ? 'عند الزبون / owned' : i.offer ? `<a href="${escapeHtml(i.offer.product_url)}">${escapeHtml(i.offer.store === 'market' ? 'سعر السوق / market' : i.offer.label)}</a>` : '—'}<br><span class="tag ${i.price_source}">${i.price_source === 'live' ? 'سعر مباشر / live' : i.price_source === 'owned' ? 'owned' : 'تقديري / estimate'}</span></td></tr>`,
     )
     .join('');
   const checks = run.checks
