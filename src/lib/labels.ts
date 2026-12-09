@@ -173,6 +173,7 @@ const REASON_AR: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
   [/^Downgraded from (.+) to fit the (\d+(?:\.\d+)?) JD budget$/, (m) => `بدل ${m[1]} عشان يزبط على ميزانية ${m[2]} دينار`],
   [/^Swapped in for (.+?): (.+)$/, (m) => `بدل ${m[1]}: ${m[2]}`],
   [/^(Your board|.+) has no Bluetooth, so this module adds it$/, (m) => `${m[1] === 'Your board' ? 'لوحتك' : m[1]} ما فيها بلوتوث، فهاي القطعة بتضيفه`],
+  [/^Indoors: sees from 2 cm/, () => 'للاستعمال الداخلي: بيشوف من 2 سم (الحساس المقاوم للمي ما بيشوف أقرب من 25 سم تقريباً)'],
   [/^Customer asked for phone control$/, () => 'الزبون طلب تحكم من التلفون'],
 ];
 export function agentNote(text: string, lang: 'ar' | 'en'): string {

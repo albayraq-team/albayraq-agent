@@ -1419,6 +1419,7 @@ async function startServer() {
         request: r.request,
         robot_type: r.robot_type,
         robot_label: r.robot_label,
+        robot_name: r.robot_name,
         budget_jod: r.budget_jod,
         total_jod: r.totals.parts_jod,
         mode: r.mode,

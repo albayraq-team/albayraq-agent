@@ -30,12 +30,16 @@ const EXAMPLES: Record<Mode, Array<{ img: string; ar: string; tag_ar: string; ta
     { img: '/examples/phone-car.webp', ar: 'زبون بده سيارة بتتحكم فيها من التلفون، ميزانيته 40', tag_ar: 'سيارة بلوتوث', tag_en: 'Phone RC car' },
     { img: '/examples/obstacle.webp', ar: 'طالب بده روبوت بيتجنب العوائق لمشروع تخرج ب 45 دينار', tag_ar: 'تجنب عوائق', tag_en: 'Obstacle avoider' },
     { img: '/examples/robot-arm.webp', ar: 'مدرسة بدها ذراع روبوت صغير يمسك اغراض، معهم ميه دينار', tag_ar: 'ذراع روبوت', tag_en: 'Robot arm' },
+    { img: '/examples/gas-alarm.webp', ar: 'زبون بده جهاز حساس غاز بيطلق انذار ويعرض القراءة على شاشة، ميزانيته 30 دينار', tag_ar: 'إنذار غاز', tag_en: 'Gas alarm' },
+    { img: '/examples/solar-tracker.webp', ar: 'مشروع طاقة شمسية: لوح بيلحق الشمس لحاله', tag_ar: 'متتبع شمسي', tag_en: 'Sun tracker' },
   ],
   maker: [
     { img: '/examples/phone-car.webp', ar: 'هدية لابني عمره 10 سنين، سيارة بيتحكم فيها من التلفون ب 40 دينار', tag_ar: 'هدية لولد', tag_en: 'Gift for a kid' },
     { img: '/examples/line-follower.webp', ar: 'أول مرة بعمل روبوت، بدي متبع خط بأقل من 60 دينار', tag_ar: 'أول روبوت', tag_en: 'First robot' },
     { img: '/examples/obstacle.webp', ar: 'مشروع تخرج: روبوت بيتجنب العوائق ب 45 دينار', tag_ar: 'مشروع تخرج', tag_en: 'Graduation project' },
     { img: '/examples/robot-arm.webp', ar: 'بدي ذراع روبوت يمسك اغراض للمسابقة، معي ميه دينار', tag_ar: 'مسابقة', tag_en: 'Competition' },
+    { img: '/examples/gas-alarm.webp', ar: 'بدي جهاز للبيت بيزمر اذا صار تسريب غاز، معي 30 دينار', tag_ar: 'للبيت', tag_en: 'For home' },
+    { img: '/examples/solar-tracker.webp', ar: 'مشروع مدرسة عن الطاقة الشمسية، لوح بيلحق الشمس', tag_ar: 'مشروع مدرسة', tag_en: 'School project' },
   ],
 };
 
@@ -44,10 +48,10 @@ const COPY = {
     who: 'مين بيستخدم البيرق؟',
     modes: {
       shop: { title: 'صاحب محل', desc: 'بجهّز عرض سعر لزبون' },
-      maker: { title: 'بدي أبني روبوت', desc: 'طالب، هاوي، أهل، مدرسة' },
+      maker: { title: 'بدي أبني مشروعي', desc: 'طالب، هاوي، أهل، مدرسة' },
     },
-    badge: { shop: 'وكيل ذكي لمحلات الروبوتات', maker: 'مساعدك لبناء أول روبوت إلك' },
-    title: { shop: 'عرض سعر كامل لأي روبوت، بدقائق', maker: 'احكيلي شو بدك، وأنا بجهزلك كل إشي' },
+    badge: { shop: 'وكيل ذكي لمحلات الروبوتات والإلكترونيات', maker: 'مساعدك لبناء أول مشروع إلك' },
+    title: { shop: 'عرض سعر كامل لأي روبوت أو مشروع إلكتروني، بدقائق', maker: 'احكيلي شو بدك، وأنا بجهزلك كل إشي' },
     lead: {
       shop: 'اكتب طلب الزبون زي ما حكاه. البيرق بيختار القطع على قد الميزانية، بيقارن الأسعار، بيفحص إنها بتشتغل مع بعض، وبيجهز التوصيل والكود والهيكل. وإنت بتوافق قبل أي إشي نهائي.',
       maker: 'اكتب شو الروبوت اللي ببالك وقديش ميزانيتك. البيرق بيختارلك القطع ووين تشتريها، وبيشرحلك كل قطعة شو بتعمل، وبيعطيك دليل تجميع خطوة بخطوة والكود جاهز.',
@@ -96,7 +100,7 @@ const COPY = {
       maker: { title: 'I want to build one', desc: 'Student, hobbyist, parent, school' },
     },
     badge: { shop: 'An AI agent for robotics shops', maker: 'Your helper for building your own robot' },
-    title: { shop: 'A complete robot quote in minutes', maker: 'Tell me what you want, I prepare everything' },
+    title: { shop: 'A complete quote for any robot or electronics project, in minutes', maker: 'Tell me what you want, I prepare everything' },
     lead: {
       shop: "Type the customer's request as they said it. Albayraq picks parts within the budget, compares prices, checks they work together, and prepares wiring, code and a printable chassis. You approve before anything is final.",
       maker: 'Describe the robot you have in mind and your budget. Albayraq picks the parts and where to buy them, explains what each one does, and gives you a step-by-step build guide with ready code.',
@@ -351,7 +355,7 @@ export function Home({ onNavigate }: { onNavigate: (path: string) => void }) {
 
       <section className="space-y-4">
         <SectionLabel n="01" text={c.examples} />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
           {EXAMPLES[mode].map((ex, i) => (
             <button
               key={`${mode}-${ex.img}`}
@@ -454,7 +458,7 @@ export function Home({ onNavigate }: { onNavigate: (path: string) => void }) {
                 className="glass-card card-lift flex flex-col gap-1.5 rounded-xl p-4 text-start cursor-pointer"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold">{r.robot_type ? robotLabel(r.robot_type, lang) : r.robot_label}</span>
+                  <span className="font-semibold">{r.robot_type === 'smart_device' && r.robot_label ? (lang === 'ar' ? r.robot_label : r.robot_name ?? r.robot_label) : r.robot_type ? robotLabel(r.robot_type, lang) : r.robot_label}</span>
                   <span className={`rounded-full px-2 py-0.5 text-[11px] ${STATUS_TONE[r.status] ?? 'bg-white/10'}`}>{c.status[r.status] ?? r.status}</span>
                 </div>
                 <p dir="auto" className="text-xs text-faint line-clamp-1">{r.customer_name ? `${r.customer_name} · ` : ''}{r.request}</p>

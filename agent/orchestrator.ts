@@ -1373,7 +1373,14 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
     return item;
   });
   if (device) shapeDevice(run, u);
-  else shapeRobotRadio(run, u);
+  else {
+    shapeRobotRadio(run, u);
+    // Indoors the plain HC-SR04 is the better eye: it sees from 2 cm, while the
+    // waterproof JSN-SR04T is blind below about 25 cm. Keep the waterproof one
+    // only for outdoor, wet or underwater work.
+    const wet = /مي|ماء|مطر|برا|بره|حديقه|حديقة|زراع|outdoor|water|rain|garden|field|underwater/i.test(run.request);
+    if (!wet && run.items.some((i) => i.model === 'JSN-SR04T')) setPart(run, 'distance_sensor', 'HC-SR04', 'Indoors: sees from 2 cm (the waterproof JSN-SR04T is blind below about 25 cm)');
+  }
   // Subsystems the request implies beyond the archetype (pump, pen servo, camera…).
   for (const role of device ? [] : u.extra_roles) {
     if (run.items.some((i) => i.role === role)) continue;

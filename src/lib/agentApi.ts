@@ -200,6 +200,7 @@ export interface RunSummary {
   request: string;
   robot_type: string | null;
   robot_label: string | null;
+  robot_name?: string;
   budget_jod: number | null;
   total_jod: number;
   mode?: 'shop' | 'maker';
