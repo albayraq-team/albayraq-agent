@@ -26,6 +26,12 @@
 > العرض بيجهز **بثواني بدل 45–60 دقيقة شغل يدوي**، وما بيجمع **أي بيانات شخصية**.
 
 <p align="center">
+  📘 <a href="docs/TECHNICAL.pdf"><b>Technical description &amp; architecture (PDF)</b></a> &nbsp;·&nbsp;
+  🗃️ <a href="docs/DATA.pdf"><b>Data source statement (PDF)</b></a> &nbsp;·&nbsp;
+  📗 <a href="docs/TECHNICAL_AR.pdf"><b>الشرح التقني بالعربي (PDF)</b></a>
+</p>
+
+<p align="center">
   <img src="docs/images/demo.gif" alt="The agent working live: request, steps, result, wiring, approval" width="88%">
   <br><sub>A real run: the request goes in, the agent's steps appear live, then the quote, the wiring and the approval.</sub>
 </p>
