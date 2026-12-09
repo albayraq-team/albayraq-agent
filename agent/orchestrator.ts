@@ -974,6 +974,7 @@ function typicalBudget(type: RobotType, functions: number): number {
 function deviceRolesFor(u: Understanding): Array<{ role: string; quantity: number }> {
   const roles = new Set(u.extra_roles.filter((r) => r !== 'telemetry' && r !== 'wifi' && PART_CATALOG[r]?.length));
   if (roles.has('lock')) roles.add('relay');
+  if (roles.has('drive_motor')) roles.add('motor_driver');
   if (u.mains && !roles.has('relay')) roles.add('relay');
   // A hazard sensor with no way to tell anyone is useless: add an alarm.
   const phone = u.extras.wifi || u.extras.bluetooth || u.extra_roles.includes('wifi');
@@ -1033,6 +1034,8 @@ function shapeDevice(run: AgentRun, u: Understanding) {
     const pick = controllerFor(run.features, serialModules >= 2);
     setPart(run, 'controller', pick.model, pick.reason);
   } else if (!has('camera')) setPart(run, 'controller', 'UNO-R3', 'Easiest board to wire and program for this project');
+  // A DC motor on a 5 V adapter: a low-voltage driver loses less than an L298N.
+  if (has('drive_motor') && run.items.some((i) => i.role === 'motor_driver' && i.model === 'L298N')) setPart(run, 'motor_driver', 'TB6612FNG', 'Runs the motor from 5 V with little voltage loss');
   // A separate radio module is only needed when the board cannot do it.
   dropRedundantRadio(run, u);
   // Power: 12 V loads need a 12 V adapter and a 5 V buck; handheld projects get a rechargeable pack.
@@ -1064,6 +1067,8 @@ const KNOWN_OUTSIDE: Record<string, { iface: string; supply_v: number; price: nu
   HB100DOPPLERRADAR: { iface: 'digital_in', supply_v: 5, price: 9, purpose: 'Doppler radar: output frequency rises with the speed of what passes (needs its amplifier board)' },
   GSRSENSOR: { iface: 'analog', supply_v: 5, price: 7, purpose: 'skin response (sweat) sensor with finger straps' },
   WINDTURBINEDCGENERATOR: { iface: 'analog', supply_v: 5, price: 12, purpose: 'small DC motor turbine; measure its voltage through a divider' },
+  COINACCEPTOR: { iface: 'digital_in', supply_v: 12, price: 14, purpose: 'coin acceptor, one pulse per coin' },
+  METALDETECTORMODULE: { iface: 'digital_in', supply_v: 5, price: 6, purpose: 'inductive metal detector board with search coil' },
   ANEMOMETER: { iface: 'digital_in', supply_v: 5, price: 18, purpose: 'wind speed, one pulse per turn' },
   FLEXSENSOR: { iface: 'analog', supply_v: 5, price: 6, purpose: 'bend sensor, with a 10 kΩ divider resistor' },
   REEDSWITCH: { iface: 'digital_in', supply_v: 5, price: 1, purpose: 'door open/closed switch with magnet' },

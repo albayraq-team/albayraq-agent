@@ -1060,7 +1060,13 @@ export function buildWiring(items: QuoteItem[]): Wiring | null {
     const driverRefs: string[] = [];
     for (let b = 0; b < boards; b += 1) driverRefs.push(addNode('DRV', driverItem, boards > 1 ? ` #${b + 1}` : ''));
     driverRefs.forEach((ref) => {
-      conns.push({ from_ref: 'F1', from_pin: 'OUT', to_ref: ref, to_pin: driver.style === 'en_in' ? '12V' : 'VM', net: 'VBAT', kind: 'power' });
+      // Motor power: the battery through its fuse, or (on a mains-powered
+      // project) the adapter directly.
+      if (BT) conns.push({ from_ref: 'F1', from_pin: 'OUT', to_ref: ref, to_pin: driver.style === 'en_in' ? '12V' : 'VM', net: 'VBAT', kind: 'power' });
+      else if (PS && psu) {
+        conns.push({ from_ref: PS, from_pin: psu.out_v >= 11 ? `+${psu.out_v}V` : '+5V', to_ref: ref, to_pin: driver.style === 'en_in' ? '12V' : 'VM', net: psu.out_v >= 11 ? `V${psu.out_v}` : '5V', kind: 'power', note: 'Motor power straight from the adapter, not through the board' });
+        conns.push({ from_ref: ref, from_pin: 'GND', to_ref: PS, to_pin: 'GND', net: 'GND', kind: 'ground' });
+      }
       conns.push({ from_ref: ref, from_pin: 'GND', to_ref: U1, to_pin: 'GND', net: 'GND', kind: 'ground', note: 'Common ground with the controller' });
       if (driver.logic_vcc) {
         conns.push({ from_ref: U1, from_pin: ctrl.logic_v === 5 ? '5V' : '3V3', to_ref: ref, to_pin: 'VCC', net: 'VLOGIC', kind: 'power' });

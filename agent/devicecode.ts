@@ -513,6 +513,21 @@ export function deviceCode(projectName: string, items: QuoteItem[], wiring: Wiri
   if (stepIns.length === 4 || pin('STEPPER_STEP')) {
     rules.push(`  if (Serial.available() && Serial.peek() == 'S') { Serial.read(); ${stepIns.length === 4 ? 'stepper.step(512); // quarter turn' : 'stepperMove(200); // one turn'} }`);
   }
+  // ---- DC motor through the motor driver ------------------------------------
+  const mPwm = pin('LEFT_PWM'), mIn1 = pin('LEFT_IN1'), mIn2 = pin('LEFT_IN2'), mStby = pin('DRV_STBY');
+  if (mIn1 && mIn2) {
+    b.decls.push(`const int MOTOR_IN1 = ${mIn1}, MOTOR_IN2 = ${mIn2}${mPwm ? `, MOTOR_PWM = ${mPwm}` : ''};\nint motorSpeed = 0;      // 0 = stopped, 255 = full speed\nint motorSet = 170;      // speed used when switched on\nbool motorOn = false;`);
+    b.setup.push(`  pinMode(MOTOR_IN1, OUTPUT); pinMode(MOTOR_IN2, OUTPUT);${mPwm ? ' pinMode(MOTOR_PWM, OUTPUT);' : ''}${mStby ? `\n  pinMode(${mStby}, OUTPUT); digitalWrite(${mStby}, HIGH); // driver awake` : ''}`);
+    out.push(`void setMotor(int speed) {           // -255…255, negative runs it backwards\n  motorSpeed = constrain(speed, -255, 255);\n  digitalWrite(MOTOR_IN1, motorSpeed > 0);\n  digitalWrite(MOTOR_IN2, motorSpeed < 0);\n${mPwm ? '  analogWrite(MOTOR_PWM, abs(motorSpeed));' : '  // no speed pin: full speed whenever on'}\n}`);
+    if (buttons.length) {
+      rules.push(`  // Button 1: on/off. ${buttons.length > 1 ? 'Button 2: faster. ' : ''}${buttons.length > 2 ? 'Button 3: slower.' : ''}\n  if (digitalRead(BUTTON_PINS[0]) == LOW) { motorOn = !motorOn; delay(250); }${buttons.length > 1 ? '\n  if (digitalRead(BUTTON_PINS[1]) == LOW) { motorSet = min(255, motorSet + 40); delay(200); }' : ''}${buttons.length > 2 ? '\n  if (digitalRead(BUTTON_PINS[2]) == LOW) { motorSet = max(60, motorSet - 40); delay(200); }' : ''}\n  setMotor(motorOn ? motorSet : 0);`);
+    } else if (hazards.length) {
+      rules.push('  setMotor(alarmOn ? motorSet : 0); // runs while the sensor condition holds');
+    } else {
+      rules.push(`  // Serial Monitor: send a number from -255 to 255 to set the speed (0 stops).\n  if (Serial.available()) { long v = Serial.parseInt(); setMotor((int)v); }`);
+    }
+    b.show.push(['Motor', 'motorSpeed', '']);
+  }
   if (irPin && relays.length) rules.push('  if (IrReceiver.decode()) {\n    int ch = IrReceiver.decodedIRData.command % RELAY_COUNT;\n    setRelay(ch, !relayState[ch]);\n    IrReceiver.resume();\n  }');
   if (buttons.length && relays.length) rules.push('  for (int i = 0; i < (int)(sizeof(BUTTON_PINS) / sizeof(int)) && i < RELAY_COUNT; i++) if (digitalRead(BUTTON_PINS[i]) == LOW) { setRelay(i, !relayState[i]); delay(250); }');
   if (sdCs) rules.push(`  static unsigned long lastLog = 0;\n  if (millis() - lastLog > 60000UL) {\n    File logFile = SD.open("/log.csv", FILE_WRITE);\n    if (logFile) { logFile.print(millis() / 1000); ${b.show.map(([, e]) => `logFile.print(','); logFile.print(${e});`).join(' ')} logFile.println(); logFile.close(); }\n    lastLog = millis();\n  }`);
