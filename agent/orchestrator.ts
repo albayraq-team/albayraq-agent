@@ -633,8 +633,19 @@ async function checkAndFix(run: AgentRun) {
 }
 
 async function fitBudget(run: AgentRun, robotType: RobotType) {
-  const budget = run.budget_jod ?? 0;
   recomputeTotals(run);
+  // An assumed budget is our guess, not the customer's limit: raise it to fit
+  // the right parts instead of downgrading them.
+  if (run.understanding?.budget_assumed && run.totals.parts_jod > (run.budget_jod ?? 0)) {
+    run.budget_jod = Math.ceil((run.totals.parts_jod * 1.1) / 5) * 5;
+    run.understanding.budget_jod = run.budget_jod;
+    const note = run.understanding.assumptions_ar.findIndex((x) => x.startsWith('ما ذكرت ميزانية'));
+    if (note >= 0) {
+      run.understanding.assumptions_ar[note] = `ما ذكرت ميزانية، فحسبتها من القطع المناسبة: ${run.budget_jod} دينار. عدّلها من العرض إذا بدك.`;
+      run.understanding.assumptions_en[note] = `No budget was given, so I set it from the right parts: ${run.budget_jod} JD. Change it on the quote if you like.`;
+    }
+  }
+  const budget = run.budget_jod ?? 0;
   if (run.totals.parts_jod <= budget) return;
   const started = Date.now();
   const startTotal = run.totals.parts_jod;
@@ -863,6 +874,8 @@ function emptyRun(message: string, stores: StoreName[]): AgentRun {
 /** A short name for an electronics project, from what it does. */
 export function deviceName(roles: string[]): { en: string; ar: string } {
   const has = (...r: string[]) => r.some((x) => roles.includes(x));
+  if (has('solar_panel') && has('servo', 'stepper')) return { en: 'Solar Tracker', ar: 'لوح شمسي بيلحق الشمس' };
+  if (has('solar_panel')) return { en: 'Solar Power Monitor', ar: 'محطة طاقة شمسية صغيرة' };
   if (has('fingerprint', 'rfid', 'keypad') && has('lock', 'servo')) return { en: 'Smart Door Lock', ar: 'قفل باب ذكي' };
   if (has('rfid')) return { en: 'RFID Attendance System', ar: 'نظام حضور بالبطاقات' };
   if (has('fingerprint')) return { en: 'Fingerprint Scanner', ar: 'جهاز بصمة' };
@@ -1044,6 +1057,14 @@ function shapeDevice(run: AgentRun, u: Understanding) {
     const pick = controllerFor(run.features, serialModules >= 2);
     setPart(run, 'controller', pick.model, pick.reason);
   } else if (!has('camera')) setPart(run, 'controller', 'UNO-R3', 'Easiest board to wire and program for this project');
+  // A small panel makes well under 1 A: the INA219 measures it precisely, an ACS712-20A would not.
+  if (has('solar_panel') && run.items.some((i) => i.role === 'current_sensor' && i.model !== 'INA219')) setPart(run, 'current_sensor', 'INA219', 'Measures the panel\'s voltage and current to the milliamp');
+  // Panel size from the request ("20W", "20 واط"); a big panel needs a strong servo, a small one a micro servo.
+  const watts = Number(/(\d+)\s*(?:w\b|واط|وات|watt)/i.exec(run.request)?.[1] ?? 0);
+  if (has('solar_panel') && watts >= 10) {
+    setPart(run, 'solar_panel', 'SOLAR-20W', `A ${watts} W panel was asked for`);
+    if (has('servo')) setPart(run, 'servo', 'MG996R', 'A 20 W panel weighs about 1.5 kg: needs a high-torque servo (and a balanced mount)');
+  } else if (has('solar_panel') && run.items.some((i) => i.role === 'servo' && i.model === 'MG996R')) setPart(run, 'servo', 'MG90S', 'Light enough panel: a metal-gear micro servo turns it');
   // A DC motor on a 5 V adapter: a low-voltage driver loses less than an L298N.
   if (has('drive_motor') && run.items.some((i) => i.role === 'motor_driver' && i.model === 'L298N')) setPart(run, 'motor_driver', 'TB6612FNG', 'Runs the motor from 5 V with little voltage loss');
   // A separate radio module is only needed when the board cannot do it.
@@ -1053,6 +1074,8 @@ function shapeDevice(run: AgentRun, u: Understanding) {
   if (needs12) {
     setPart(run, 'power_supply', 'ADAPTER-12V-2A', 'The 12 V load needs a 12 V supply');
     if (!has('regulator')) setPart(run, 'regulator', 'LM2596-5V', 'Steps 12 V down to 5 V for the board');
+  } else if (has('solar_panel') && !has('relay') && !has('pump')) {
+    setPart(run, 'power_supply', 'LIION-1S-KIT', 'Solar project: the panel charges an 18650 that runs the board day and night');
   } else if (u.portable) {
     setPart(run, 'power_supply', 'LIION-1S-KIT', 'Handheld project: rechargeable battery');
   } else {
@@ -1419,11 +1442,11 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
 
   // 4. Check & design, swapping parts that fail.
   await checkAndFix(run);
-  if (run.totals.parts_jod > budget) {
+  if (run.totals.parts_jod > (run.budget_jod ?? budget)) {
     // Compatibility fixes can cost money; re-fit without undoing them.
     await fitBudget(run, robotType);
     recomputeTotals(run);
-    run.checks = runChecks(run.items, budget, run.totals.parts_jod, run.features ?? []);
+    run.checks = runChecks(run.items, run.budget_jod ?? budget, run.totals.parts_jod, run.features ?? []);
   }
   designOutputs(run);
   run.alternatives = alternativesFor(robotType, run.items);

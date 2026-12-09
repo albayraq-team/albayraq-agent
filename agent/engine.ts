@@ -973,6 +973,17 @@ export function buildWiring(items: QuoteItem[]): Wiring | null {
       conns.push({ from_ref: PS, from_pin: '5V (USB)', to_ref: U1, to_pin: 'USB', net: '5V', kind: 'power', note: 'USB cable from the adapter to the board' });
     }
   }
+  // Solar panel: charges the battery through the kit's TP4056 charger.
+  const panelItem = items.find((i) => i.role === 'solar_panel');
+  if (panelItem) {
+    const SP = addNode('SP', panelItem);
+    const meter = items.some((i) => i.model === 'INA219');
+    const into = PS && psuItem?.model === 'LIION-1S-KIT' ? PS : BT;
+    if (into) {
+      conns.push({ from_ref: SP, from_pin: '+', to_ref: into, to_pin: into === PS ? 'TP4056 IN+' : '+', net: 'VSOLAR', kind: 'power', note: `Through a 1N5819 diode (stops the battery draining into the panel at night)${meter ? '; put the INA219 VIN+ → VIN− in this lead to measure what the panel makes' : ''}` });
+      conns.push({ from_ref: SP, from_pin: '−', to_ref: into, to_pin: into === PS ? 'TP4056 IN−' : '−', net: 'GND', kind: 'ground' });
+    }
+  }
   if (VR) {
     conns.push({ from_ref: VR, from_pin: 'OUT+', to_ref: U1, to_pin: ctrl.supply.pin, net: '5V', kind: 'power', note: 'Set the buck to 5.00 V before connecting the controller' });
     conns.push({ from_ref: VR, from_pin: 'OUT−', to_ref: U1, to_pin: 'GND', net: 'GND', kind: 'ground' });

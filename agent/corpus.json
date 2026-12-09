@@ -863,6 +863,54 @@
    "features": [
     "bluetooth"
    ]
+  },
+  {
+   "q": "بدي مشروع طاقة شمسية بتتبع الشمس",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "solar_panel",
+    "servo",
+    "light_sensor"
+   ]
+  },
+  {
+   "q": "مشروع طاقة شمسية",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "solar_panel",
+    "current_sensor"
+   ]
+  },
+  {
+   "q": "سيارة طاقة شمسية 50 دينار",
+   "expect": "build",
+   "type": "solar_bot"
+  },
+  {
+   "q": "solar tracker for a 20W panel",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "solar_panel",
+    "servo"
+   ]
+  },
+  {
+   "q": "بدي نظام لبيت بلاستيكي: يقيس حرارة ورطوبة الجو ورطوبة التربة، يشغل مروحة اذا حميت ومضخة اذا نشفت التربة، يعرض القراءات على شاشة ويبعتلي اشعار على التلفون، وبدي استخدم حساس SHT31، ميزانيتي 45 دينار",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "temp_sensor",
+    "soil_sensor",
+    "fan",
+    "pump",
+    "display"
+   ],
+   "features": [
+    "wifi"
+   ]
   }
  ],
  "holdout": [

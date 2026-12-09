@@ -544,6 +544,30 @@ export function deviceCode(projectName: string, items: QuoteItem[], wiring: Wiri
     }
     b.show.push(['Motor', 'motorSpeed', '']);
   }
+  // ---- Sun tracker: sweep the panel, park it where the light is strongest ----
+  if (servoPin && items.some((i) => i.role === 'solar_panel') && b.decls.some((d) => d.includes('LIGHT_PIN'))) {
+    b.decls.push('int panelAngle = 90;      // where the panel points now (0–180°)');
+    b.setup.push('  servo.write(panelAngle);');
+    out.push(`// Turn the panel through its range, reading the light sensor on the panel
+// every 10°, then park it at the brightest angle.
+int findSun() {
+  int best = panelAngle, bestLight = -1;
+  for (int a = 0; a <= 180; a += 10) {
+    servo.write(a);
+    delay(250);                       // let the servo settle
+    int l = 100 - analogRead(LIGHT_PIN) * 100L / ${adcMax};
+    if (l > bestLight) { bestLight = l; best = a; }
+  }
+  servo.write(best);
+  return best;
+}`);
+    rules.push(`  static unsigned long lastScan = 0;
+  if (lastScan == 0 || millis() - lastScan > 10UL * 60UL * 1000UL) { // every 10 minutes
+    panelAngle = findSun();
+    lastScan = millis();
+  }`);
+    b.show.push(['Panel', 'panelAngle', 'deg']);
+  }
   if (irPin && relays.length) rules.push('  if (IrReceiver.decode()) {\n    int ch = IrReceiver.decodedIRData.command % RELAY_COUNT;\n    setRelay(ch, !relayState[ch]);\n    IrReceiver.resume();\n  }');
   if (buttons.length && relays.length) rules.push('  for (int i = 0; i < (int)(sizeof(BUTTON_PINS) / sizeof(int)) && i < RELAY_COUNT; i++) if (digitalRead(BUTTON_PINS[i]) == LOW) { setRelay(i, !relayState[i]); delay(250); }');
   if (sdCs) rules.push(`  static unsigned long lastLog = 0;\n  if (millis() - lastLog > 60000UL) {\n    File logFile = SD.open("/log.csv", FILE_WRITE);\n    if (logFile) { logFile.print(millis() / 1000); ${b.show.map(([, e]) => `logFile.print(','); logFile.print(${e});`).join(' ')} logFile.println(); logFile.close(); }\n    lastLog = millis();\n  }`);
