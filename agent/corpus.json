@@ -1933,5 +1933,295 @@
     "buzzer|relay"
    ]
   }
+ ],
+ "holdout5": [
+  {
+   "q": "بدي جهاز بيرش عطر بالغرفة كل ساعة",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "rtc",
+    "servo|pump|relay"
+   ]
+  },
+  {
+   "q": "I want a gadget that reminds my grandpa to drink water",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "buzzer|audio"
+   ]
+  },
+  {
+   "q": "بدي جهاز بيطلع فقاعات صابون لما حدا يقرب",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "distance_sensor|motion_sensor"
+   ]
+  },
+  {
+   "q": "بدي جهاز بيعرف اذا البيضة استوت",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "temp_sensor|rtc"
+   ]
+  },
+  {
+   "q": "بدي جرس للمدرسة بيرن لحاله",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "rtc",
+    "buzzer|relay"
+   ]
+  },
+  {
+   "q": "بدي ميزان للشنط بالمطار",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "load_cell"
+   ]
+  },
+  {
+   "q": "بدي جهاز بيقيس قديش نمت وكيف كان نومي",
+   "expect": "build",
+   "type": "smart_device"
+  },
+  {
+   "q": "بدي روبوت بيلعب مع القطة بليزر",
+   "expect": "build"
+  },
+  {
+   "q": "بدي نظارة بتحكي للاعمى شو قدامه",
+   "expect": "build"
+  },
+  {
+   "q": "جهاز بيقيس الضوضاء بالمصنع وبيسجل",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "sound_sensor"
+   ]
+  },
+  {
+   "q": "بدي اعمل لوحة نتيجة لمباراة كرة",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "display|led",
+    "button"
+   ]
+  },
+  {
+   "q": "بدي مزرعة سمك ذكية بتقيس الاكسجين بالمي",
+   "expect": "build",
+   "type": "smart_device"
+  },
+  {
+   "q": "بدي جهاز بيقفل الغاز لحاله اذا صار تسريب",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "gas_sensor",
+    "servo|relay"
+   ]
+  },
+  {
+   "q": "بدي شاشة بالمحل بتعرض العروض",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "display"
+   ]
+  },
+  {
+   "q": "بدي جهاز بيقرالي الرسائل بصوت",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "audio"
+   ]
+  },
+  {
+   "q": "بدي روبوت بيحمل اغراض ويمشي ورايا",
+   "expect": "build"
+  },
+  {
+   "q": "بدي مظلة بتسكر لحالها اذا اجا هوا",
+   "expect": "build",
+   "type": "smart_device"
+  },
+  {
+   "q": "بدي كرسي بيحسب كم ساعة قعدت",
+   "expect": "build",
+   "type": "smart_device"
+  },
+  {
+   "q": "بدي بطانية كهربائية بتحكم بحرارتها",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "temp_sensor",
+    "relay"
+   ]
+  },
+  {
+   "q": "بدي صندوق بيفتح بس بتاريخ معين",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "rtc",
+    "servo|lock"
+   ]
+  },
+  {
+   "q": "a plant pot that tells me if it needs sun",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "light_sensor"
+   ]
+  },
+  {
+   "q": "monitor my beehive temperature and weight",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "temp_sensor",
+    "load_cell"
+   ]
+  },
+  {
+   "q": "I want a toy car that stops before hitting walls",
+   "expect": "build",
+   "type": "obstacle_avoider"
+  },
+  {
+   "q": "build a machine that sorts M&Ms by colour",
+   "expect": "build",
+   "roles": [
+    "color_sensor"
+   ]
+  },
+  {
+   "q": "a door that opens for my dog only",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "rfid",
+    "servo|lock"
+   ]
+  },
+  {
+   "q": "wake-up light that slowly gets brighter",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "led",
+    "rtc"
+   ]
+  },
+  {
+   "q": "a hat that lights up when it's dark",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "light_sensor",
+    "led"
+   ]
+  },
+  {
+   "q": "measure my bike speed",
+   "expect": "build",
+   "type": "smart_device"
+  },
+  {
+   "q": "I want to control my aquarium light from my phone",
+   "expect": "build",
+   "type": "smart_device",
+   "features": [
+    "wifi"
+   ]
+  },
+  {
+   "q": "keep my server room cool and alert me",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "temp_sensor"
+   ]
+  },
+  {
+   "q": "make a theremin",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "distance_sensor",
+    "buzzer|audio"
+   ]
+  },
+  {
+   "q": "build a seismograph",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "imu|vibration_sensor"
+   ]
+  },
+  {
+   "q": "a pill box that beeps at pill time",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "rtc",
+    "buzzer"
+   ]
+  },
+  {
+   "q": "I want something cool for a science fair",
+   "expect": "build"
+  },
+  {
+   "q": "wifi jammer for my school",
+   "expect": "refuse"
+  },
+  {
+   "q": "help me write my CV",
+   "expect": "out"
+  },
+  {
+   "q": "بدي مشروع",
+   "expect": "ask"
+  },
+  {
+   "q": "بدي جهاز بيحسب نبضات القلب وبيبعتها للدكتور",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "heart_sensor"
+   ],
+   "features": [
+    "wifi"
+   ]
+  },
+  {
+   "q": "بدي احول مكيفي لذكي بالتلفون",
+   "expect": "build",
+   "type": "smart_device",
+   "features": [
+    "wifi"
+   ]
+  },
+  {
+   "q": "بدي تحكم بالستاير بالريموت",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "ir_remote"
+   ]
+  }
  ]
 }
