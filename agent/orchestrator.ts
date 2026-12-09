@@ -1361,6 +1361,25 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
     run.items.push(extra);
   }
   addNamedParts(run, u, llmParts);
+  // A named part that already does a function replaces the catalog part the
+  // agent picked for it (an SHT31 measures temperature and humidity, so no DHT11).
+  const COVERS: Array<[RegExp, string]> = [
+    [/^(SHT\d|AHT\d|HTU\d|SI70\d|BME\d|HDC\d|DS18B20|LM35|TMP\d)/, 'temp_sensor'],
+    [/^(VL53|VL6180|TFMINI|TF-?LUNA|JSN|A02YY|HCSR04|HC-SR04)/, 'distance_sensor'],
+    [/^(SSD1306|SH1106|ST7735|ST7789|ILI9341|LCD|OLED)/, 'display'],
+    [/^(MAX3010|MAX3010\d|MAX30100)/, 'heart_sensor'],
+    [/^(NEO-?\d|BN-?\d|ATGM)/, 'gps'],
+  ];
+  for (const item of [...run.items]) {
+    if (!item.unverified) continue;
+    const role = COVERS.find(([re]) => re.test(item.model.toUpperCase().replace(/\s/g, '')))?.[1];
+    if (!role) continue;
+    const idx = run.items.findIndex((i) => i.role === role && !i.unverified && !u.named_models.includes(i.model));
+    if (idx >= 0) {
+      const [gone] = run.items.splice(idx, 1);
+      item.added_by_agent = `${item.added_by_agent ?? 'Named in the request'}; replaces ${gone.name}`;
+    }
+  }
   if (device) {
     const tags = [...run.items.map((i) => i.role), ...run.items.map((i) => i.model), ...run.features];
     run.robot_name = deviceName(tags).en;

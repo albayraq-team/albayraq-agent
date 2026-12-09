@@ -131,6 +131,22 @@ export function deviceCode(projectName: string, items: QuoteItem[], wiring: Wiri
       b.read.push('  tempC = bme.readTemperature();\n  humidity = bme.readHumidity();\n  pressure = bme.readPressure() / 100.0F;');
       b.show.push(['Temp', 'tempC', 'C'], ['Humidity', 'humidity', '%'], ['Pressure', 'pressure', 'hPa']);
     }
+    if (m === 'SHT31') {
+      wire();
+      lib('#include <Adafruit_SHT31.h>', 'Adafruit SHT31 Library');
+      b.decls.push('Adafruit_SHT31 sht = Adafruit_SHT31();\nfloat tempC = NAN, humidity = NAN;');
+      b.setup.push('  if (!sht.begin(0x44) && !sht.begin(0x45)) Serial.println("SHT31 not found: check SDA/SCL");');
+      b.read.push('  tempC = sht.readTemperature();\n  humidity = sht.readHumidity();');
+      b.show.push(['Temp', 'tempC', 'C'], ['Humidity', 'humidity', '%']);
+    }
+    if (m === 'AHT20') {
+      wire();
+      lib('#include <Adafruit_AHTX0.h>', 'Adafruit AHTX0');
+      b.decls.push('Adafruit_AHTX0 aht;\nfloat tempC = NAN, humidity = NAN;');
+      b.setup.push('  if (!aht.begin()) Serial.println("AHT20 not found: check SDA/SCL");');
+      b.read.push('  sensors_event_t hum, tmp;\n  aht.getEvent(&hum, &tmp);\n  tempC = tmp.temperature;\n  humidity = hum.relative_humidity;');
+      b.show.push(['Temp', 'tempC', 'C'], ['Humidity', 'humidity', '%']);
+    }
     if (m === 'BH1750') {
       wire();
       lib('#include <BH1750.h>', 'BH1750');

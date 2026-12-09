@@ -1439,6 +1439,8 @@ const ENCLOSURE_PARTS: Record<string, EnclosurePart> = {
   DHT11: { place: 'floor', l: 28, w: 12, h: 10, color: '#1c7ed6' },
   DHT22: { place: 'floor', l: 40, w: 23, h: 10, color: '#f8f9fa' },
   BME280: { place: 'floor', l: 13, w: 11, h: 3, color: '#5f3dc4' },
+  SHT31: { place: 'floor', l: 13, w: 11, h: 3, color: '#1864ab' },
+  AHT20: { place: 'floor', l: 15, w: 11, h: 3, color: '#2b8a3e' },
   'RCWL-0516': { place: 'floor', l: 36, w: 17, h: 4, color: '#1864ab' }, // sees through plastic
   'SW-420': { place: 'floor', l: 32, w: 14, h: 8, color: '#1864ab' },
   'STEPPER-28BYJ': { place: 'floor', l: 35, w: 32, h: 12, color: '#2b8a3e' }, // the ULN2003 board; motor is outside
