@@ -69,7 +69,7 @@ export function quoteCsv(run: AgentRun): string {
   if (run.mode === 'shop' && run.shop && (run.shop.labor_jod || run.shop.margin_pct)) {
     const q = customerQuote(run);
     rows.push([]);
-    rows.push(['', '', `Customer: ${run.shop.customer_name || '—'}`]);
+    rows.push(['', '', `Reference: ${run.shop.customer_name || '—'}`]);
     rows.push(['', '', `Shop margin ${run.shop.margin_pct}% (JOD)`, '', '', '', q.margin_jod.toFixed(2)]);
     rows.push(['', '', 'Assembly / labour (JOD)', '', '', '', q.labor_jod.toFixed(2)]);
     rows.push(['', '', 'Customer price (JOD)', '', '', '', q.total_jod.toFixed(2)]);
@@ -180,7 +180,7 @@ footer{margin-top:28px;font-size:11px;color:#868e96;line-height:1.7}
 </style></head><body><div class="page">
 <div class="muted">${run.shop?.shop_name ? `<b style="color:#18070e;font-size:15px">${escapeHtml(run.shop.shop_name)}</b>${run.shop.shop_phone ? ` · <span dir="ltr">${escapeHtml(run.shop.shop_phone)}</span>` : ''} · ` : ''}Albayraq · البيرق — ${run.mode === 'maker' ? 'قائمة مشروع ودليل تجميع' : 'عرض سعر وتصميم هندسي'}</div>
 <h1>${escapeHtml(run.robot_name)}</h1>
-<div class="muted">${run.mode === 'maker' ? 'رقم القائمة' : 'رقم العرض'} ${escapeHtml(run.id.slice(0, 8).toUpperCase())} · ${escapeHtml(new Date(run.created_at).toLocaleDateString('en-GB'))}${run.mode === 'shop' && run.shop?.customer_name ? ` · الزبون: <b>${escapeHtml(run.shop.customer_name)}</b>` : ''}${run.mode === 'shop' && run.shop ? ` · صالح لمدة ${run.shop.valid_days} أيام` : ''}</div>
+<div class="muted">${run.mode === 'maker' ? 'رقم القائمة' : 'رقم العرض'} ${escapeHtml(run.id.slice(0, 8).toUpperCase())} · ${escapeHtml(new Date(run.created_at).toLocaleDateString('en-GB'))}${run.mode === 'shop' && run.shop?.customer_name ? ` · المرجع: <b>${escapeHtml(run.shop.customer_name)}</b>` : ''}${run.mode === 'shop' && run.shop ? ` · صالح لمدة ${run.shop.valid_days} أيام` : ''}</div>
 <h2>${run.mode === 'maker' ? 'الطلب' : 'طلب الزبون'}</h2><div class="request">${escapeHtml(run.messages.filter((m) => m.from === 'owner').map((m) => m.text).join(' — '))}</div>
 <h2>قائمة القطع</h2>
 <table><thead><tr><th>#</th><th>القطعة</th><th>الكمية</th><th>سعر الوحدة (د.أ)</th><th>المجموع (د.أ)</th><th>المتجر</th></tr></thead><tbody>${rows}</tbody></table>

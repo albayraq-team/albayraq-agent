@@ -1165,11 +1165,12 @@ function CustomerPricing({ run, ar, onSaved }: { run: AgentRunView; ar: boolean;
         </div>
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {field('customer_name', ar ? 'اسم الزبون' : 'Customer name', 'text')}
+        {field('customer_name', ar ? 'مرجع العرض (بدون أسماء أو أرقام)' : 'Quote reference (no names or numbers)', 'text')}
         {field('labor_jod', ar ? 'أجرة التركيب' : 'Assembly fee', 'number', 'JD')}
         {field('margin_pct', ar ? 'هامش الربح' : 'Margin', 'number', '%')}
         {field('valid_days', ar ? 'صلاحية العرض' : 'Valid for', 'number', ar ? 'يوم' : 'days')}
       </div>
+      <p className="text-[11px] text-faint">{ar ? 'البيرق ما بيجمع بيانات شخصية: استعمل مرجع زي «طلب 14» بدل اسم الزبون أو رقمه.' : 'Albayraq collects no personal data: use a reference like "order 14" instead of the customer\'s name or number.'}</p>
       <p className="mt-2 text-[11px] text-faint">
         {ar ? `القطع ${parts.toFixed(2)} + هامش ${margin.toFixed(2)} + تركيب ${form.labor_jod.toFixed(2)}. بتطلع على العرض المطبوع وملف CSV.` : `Parts ${parts.toFixed(2)} + margin ${margin.toFixed(2)} + assembly ${form.labor_jod.toFixed(2)}. Shown on the printed quote and the CSV.`}
         {!saved ? (ar ? ' (بينحفظ لما تطلع من الخانة)' : ' (saves when you leave the field)') : ''}

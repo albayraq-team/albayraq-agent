@@ -103,6 +103,7 @@ export interface AgentRun {
 export interface ShopInfo {
   shop_name: string;
   shop_phone: string;
+  /** A quote reference such as "order 14" (the UI asks for no names or numbers). */
   customer_name: string;
   labor_jod: number;
   margin_pct: number;
