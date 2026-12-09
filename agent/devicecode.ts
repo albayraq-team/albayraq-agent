@@ -511,7 +511,7 @@ export function deviceCode(projectName: string, items: QuoteItem[], wiring: Wiri
     rules.push('  // Parking-style beeps: faster as something gets closer.\n  if (distanceCm < 100) { beep(true); delay(40); beep(false); delay(constrain((int)distanceCm * 8, 40, 800)); }');
   }
   if (stepIns.length === 4 || pin('STEPPER_STEP')) {
-    rules.push(`  if (Serial.available() && Serial.peek() == 'S') { Serial.read(); ${stepIns.length === 4 ? 'stepper.step(512); // quarter turn' : 'stepperMove(200); // one turn'} }`);
+    rules.push(`  if (Serial.available() && Serial.peek() == 'S') { // send S to turn\n    Serial.read();\n    ${stepIns.length === 4 ? 'stepper.step(512); // quarter turn' : 'stepperMove(200); // one turn'}\n  }`);
   }
   // ---- DC motor through the motor driver ------------------------------------
   const mPwm = pin('LEFT_PWM'), mIn1 = pin('LEFT_IN1'), mIn2 = pin('LEFT_IN2'), mStby = pin('DRV_STBY');
