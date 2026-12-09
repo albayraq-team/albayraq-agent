@@ -13,9 +13,10 @@ import { CONTROLLERS } from '../agent/specs.ts';
 
 interface Case { q: string; expect: 'build' | 'ask' | 'refuse' | 'out'; type?: string; roles?: string[]; features?: string[] }
 const here = path.dirname(fileURLToPath(import.meta.url));
-const corpus = JSON.parse(fs.readFileSync(path.join(here, '../agent/corpus.json'), 'utf8')) as { cases: Case[]; holdout?: Case[] };
-// HOLDOUT=1 runs the held-out set: requests never used to tune the rules.
-const cases = process.env.HOLDOUT ? corpus.holdout ?? [] : corpus.cases;
+const corpus = JSON.parse(fs.readFileSync(path.join(here, '../agent/corpus.json'), 'utf8')) as Record<string, Case[]>;
+// SET=holdout / SET=holdout2 runs a held-out set: requests written before
+// looking at how the rules handle them.
+const cases = corpus[process.env.SET ?? (process.env.HOLDOUT ? 'holdout' : 'cases')] ?? [];
 const shard = Number(process.argv[2] ?? 0);
 const shards = Number(process.argv[3] ?? 1);
 

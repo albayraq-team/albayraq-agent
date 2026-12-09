@@ -661,11 +661,11 @@
   },
   {
    "q": "بدي جهاز بيسقي الزرع لما التربة تنشف بدون ميزانية محددة",
-   "expect": "ask"
+   "expect": "build"
   },
   {
    "q": "بدي روبوت",
-   "expect": "ask"
+   "expect": "build"
   },
   {
    "q": "بدي مشروع",
@@ -1091,7 +1091,7 @@
   },
   {
    "q": "حساس حرارة",
-   "expect": "ask"
+   "expect": "build"
   },
   {
    "q": "بدي اتعلم اردوينو، اعطيني مشروع اول بـ 15 دينار",
@@ -1122,6 +1122,280 @@
    "q": "ميزانيتي 45 دينار بدي باب كراج بيفتح بالريموت",
    "expect": "build",
    "type": "smart_device"
+  }
+ ],
+ "holdout2": [
+  {
+   "q": "بدي اعمل جهاز بيقيس مستوى الضجة بالصف وبيضوي احمر اذا عالي",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "sound_sensor",
+    "led"
+   ]
+  },
+  {
+   "q": "جهاز بيذكر ستي بموعد الدوا",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "rtc",
+    "buzzer|audio"
+   ]
+  },
+  {
+   "q": "روبوت بيمشي على الحيط ويصعد",
+   "expect": "build"
+  },
+  {
+   "q": "بدي مكنسة روبوت صغيرة",
+   "expect": "build"
+  },
+  {
+   "q": "بدي ألعاب نارية بتشتعل بالريموت",
+   "expect": "refuse"
+  },
+  {
+   "q": "بدي احط حساسات على باب المحل وتعد الزباين وتبعتلي عالواتساب",
+   "expect": "build",
+   "type": "smart_device",
+   "features": [
+    "wifi"
+   ]
+  },
+  {
+   "q": "مشروع للمدرسة عن الطاقة المتجددة توربين هوا",
+   "expect": "build"
+  },
+  {
+   "q": "بدي مزهرية بتضوي حسب الجو",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "led"
+   ]
+  },
+  {
+   "q": "بدي اقيس سرعة السيارات بالشارع",
+   "expect": "build",
+   "type": "smart_device"
+  },
+  {
+   "q": "I want something that tells me when my plants need water",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "soil_sensor"
+   ]
+  },
+  {
+   "q": "make a dice that rolls when you shake it",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "imu|vibration_sensor",
+    "display|led"
+   ]
+  },
+  {
+   "q": "an automatic night light for my kid's room",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "light_sensor",
+    "led"
+   ]
+  },
+  {
+   "q": "a robot that follows me around the house",
+   "expect": "build"
+  },
+  {
+   "q": "bluetooth speaker with lights",
+   "expect": "build",
+   "type": "smart_device",
+   "features": [
+    "bluetooth"
+   ]
+  },
+  {
+   "q": "a box that only opens with a secret knock",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "sound_sensor|vibration_sensor|touch_sensor",
+    "servo|lock"
+   ]
+  },
+  {
+   "q": "بدي اتحكم بسخان المي من بره البيت",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "relay"
+   ],
+   "features": [
+    "wifi"
+   ]
+  },
+  {
+   "q": "بدي نظام بيرد على الباب بالصوت لما حدا يرن",
+   "expect": "build",
+   "type": "smart_device"
+  },
+  {
+   "q": "بدي روبوت يحل مكعب روبيك 250 دينار",
+   "expect": "build"
+  },
+  {
+   "q": "بدي ساعة بتعرض الصلاة",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "rtc",
+    "display"
+   ]
+  },
+  {
+   "q": "جهاز بيحسب السعرات بالخطوات",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "imu"
+   ]
+  },
+  {
+   "q": "بدي حساس بيخبرني اذا في تسريب غاز بالبيت وانا برا",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "gas_sensor"
+   ],
+   "features": [
+    "wifi"
+   ]
+  },
+  {
+   "q": "كاميرا بتبث عالتلفون لغرفة البيبي",
+   "expect": "build",
+   "roles": [
+    "camera"
+   ]
+  },
+  {
+   "q": "بدي ذراع بيرتب الالوان",
+   "expect": "build",
+   "type": "robot_arm",
+   "roles": [
+    "color_sensor"
+   ]
+  },
+  {
+   "q": "بدي طيارة ورق ذكية",
+   "expect": "build"
+  },
+  {
+   "q": "بدي اصلح لابتوبي",
+   "expect": "out"
+  },
+  {
+   "q": "بدي جهاز بيعرف اذا حدا كذاب",
+   "expect": "build",
+   "type": "smart_device"
+  },
+  {
+   "q": "بدي جهاز اقيس فيه درجة حرارة الجسم بدون لمس",
+   "expect": "build",
+   "type": "smart_device"
+  },
+  {
+   "q": "بدي قفل للشنطة بالبصمة",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "fingerprint"
+   ]
+  },
+  {
+   "q": "بدي مشروع فيه ستيبر وشاشة وانكودر",
+   "expect": "build",
+   "roles": [
+    "stepper",
+    "display",
+    "rotary_encoder"
+   ]
+  },
+  {
+   "q": "بدي جهاز تحكم بالتلفزيون من التلفون",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "ir_remote"
+   ]
+  },
+  {
+   "q": "سيارة سباق سريعة كثير",
+   "expect": "build"
+  },
+  {
+   "q": "بدي قارب بيجمع الزبالة من البحر",
+   "expect": "build"
+  },
+  {
+   "q": "جهاز بيقيس ملوحة المي",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "tds_sensor"
+   ]
+  },
+  {
+   "q": "بدي روبوت بيكتب على السبورة",
+   "expect": "build"
+  },
+  {
+   "q": "بدي اعمل ساعة رملية الكترونية",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "led|display"
+   ]
+  },
+  {
+   "q": "جهاز بيعطيك تنبيه اذا نسيت المفتاح",
+   "expect": "build",
+   "type": "smart_device"
+  },
+  {
+   "q": "بدي احول مروحتي لذكية",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "relay|fan"
+   ]
+  },
+  {
+   "q": "مشروع انترنت الاشياء للمزرعة",
+   "expect": "build",
+   "type": "smart_device",
+   "features": [
+    "wifi"
+   ]
+  },
+  {
+   "q": "بدي جهاز تتبع للجمل",
+   "expect": "build",
+   "type": "smart_device",
+   "roles": [
+    "gps"
+   ]
+  },
+  {
+   "q": "بدي تلسكوب بيلحق النجوم",
+   "expect": "build",
+   "roles": [
+    "stepper"
+   ]
   }
  ]
 }

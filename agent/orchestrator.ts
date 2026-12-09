@@ -300,7 +300,7 @@ async function geminiUnderstand(text: string): Promise<LlmIntake | null> {
     const types = ROBOT_BLUEPRINTS.map((b) => `${b.value} (${b.label})`);
     const prompt = `You are the intake step of a quoting agent used by electronics shops in Jordan.
 A shop owner (typing a customer's request) or a student/hobbyist/parent typed a request, often in Jordanian Arabic. The agent builds ANY electronics project: robots, and also sensing, alarm, IoT, smart-home, access-control, health, farming and measurement projects. Decide:
-- in_scope: true for any robot or electronics/maker project; false only for things that are not an electronics project (buying a laptop or phone, furniture, clothes...).
+- in_scope: be generous. True for anything that could be built with electronics, a microcontroller, motors or sensors, however unusual (an e-bike conversion, a CNC, a smart mirror, a toy, a farm sensor). False only when the request is not something to build at all (buy a laptop, a recipe, a football question).
 - refuse: true only if the device is meant to hurt people or is illegal (signal jammer, stun gun, explosive trigger, card skimmer, hidden spying device). Then the agent declines.
 - robot_type: a robot archetype from the list when the project moves (drives, walks, flies, swims, has an arm); "smart_device" for every project that does not move around (alarms, sensors, meters, locks, smart home, weather stations, IoT); "custom" for a moving robot with no archetype. List: ${types.join(', ')}.
 - budget_jod: the maximum budget in Jordanian dinars (1 USD = 0.709 JOD), or 0 if no budget is stated. Never invent a budget.
@@ -308,7 +308,7 @@ A shop owner (typing a customer's request) or a student/hobbyist/parent typed a 
 - bluetooth: true if it must be controlled from a phone over Bluetooth.
 - portable: true if handheld, wearable or battery powered.
 - mains: true if it switches 220 V appliances (lamps, heaters, air conditioners).
-- named_parts: specific modules the request names, or clearly needs, that the role list does not cover (for example an SCD30 CO2 sensor, an MLX90614 infrared thermometer, an HC-12 radio). For each: the common module name, its interface (i2c, uart, spi, analog, digital_in, digital_out, pwm or unknown), its supply voltage, a typical Jordan shop price in JOD, and its purpose in a few words. Empty when everything fits the role list.
+- named_parts: never leave a project without the parts it needs. List the specific modules the request names, or clearly needs, that the role list does not cover (for example an SCD30 CO2 sensor, an MLX90614 infrared thermometer, an HC-12 radio). For each: the common module name, its interface (i2c, uart, spi, analog, digital_in, digital_out, pwm or unknown), its supply voltage, a typical Jordan shop price in JOD, and its purpose in a few words. Empty when everything fits the role list.
 - reasoning: one short English sentence explaining the mapping.
 Examples: "بدي روبوت متبع خط بأقل من 60 دينار" -> line_follower, 60. "بدي سيارة بتتحكم فيها من التلفون، ميزانيتي 40" -> rc_car, 40, bluetooth. "robot that waters plants, 70 JD" -> custom, 70, [pump]. "بدي مشروع حساس غاز بيطلق انذار" -> smart_device, 0, [gas_sensor, buzzer]. "باب بيفتح ببصمة بـ 40 دينار" -> smart_device, 40, [fingerprint, lock, relay]. "محطة طقس بتبعت على التلفون" -> smart_device, 0, [temp_sensor, wifi, display]. "ري ذكي للحديقة" -> smart_device, 0, [soil_sensor, pump, relay]. "جهاز تشويش على الشبكة" -> refuse.
 Request: """${text.slice(0, 800)}"""`;
@@ -960,6 +960,16 @@ function shapeRobotRadio(run: AgentRun, u: Understanding) {
   dropRedundantRadio(run, u);
 }
 
+/** A typical budget (JOD) for a project of this kind, used when none was given. */
+function typicalBudget(type: RobotType, functions: number): number {
+  const base: Partial<Record<RobotType, number>> = {
+    smart_device: 20, line_follower: 55, obstacle_avoider: 45, rc_car: 40, sumo_robot: 75, maze_solver: 70, fire_fighter: 60,
+    robot_arm: 80, custom: 60, drone: 170, balancing_bot: 110, hexapod: 160, quadruped: 200,
+  };
+  const b = (base[type] ?? 120) + (type === 'smart_device' ? functions * 6 : functions * 4);
+  return Math.ceil(b / 5) * 5;
+}
+
 /** Every function part the project needs, plus the parts those parts depend on. */
 function deviceRolesFor(u: Understanding): Array<{ role: string; quantity: number }> {
   const roles = new Set(u.extra_roles.filter((r) => r !== 'telemetry' && r !== 'wifi' && PART_CATALOG[r]?.length));
@@ -1049,6 +1059,11 @@ const squashName = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, '');
  * as unverified because module versions differ between sellers.
  */
 const KNOWN_OUTSIDE: Record<string, { iface: string; supply_v: number; price: number; purpose: string }> = {
+  EBIKEHUBKIT: { iface: 'pwm', supply_v: 5, price: 160, purpose: '36 V 250 W hub-motor conversion kit with its own motor controller; the board reads the throttle and drives the display' },
+  EBIKEBATTERY: { iface: 'unknown', supply_v: 0, price: 130, purpose: '36 V 10 Ah e-bike battery pack with BMS and charger' },
+  HB100DOPPLERRADAR: { iface: 'digital_in', supply_v: 5, price: 9, purpose: 'Doppler radar: output frequency rises with the speed of what passes (needs its amplifier board)' },
+  GSRSENSOR: { iface: 'analog', supply_v: 5, price: 7, purpose: 'skin response (sweat) sensor with finger straps' },
+  WINDTURBINEDCGENERATOR: { iface: 'analog', supply_v: 5, price: 12, purpose: 'small DC motor turbine; measure its voltage through a divider' },
   ANEMOMETER: { iface: 'digital_in', supply_v: 5, price: 18, purpose: 'wind speed, one pulse per turn' },
   FLEXSENSOR: { iface: 'analog', supply_v: 5, price: 6, purpose: 'bend sensor, with a 10 kΩ divider resistor' },
   REEDSWITCH: { iface: 'digital_in', supply_v: 5, price: 1, purpose: 'door open/closed switch with magnet' },
@@ -1227,6 +1242,19 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
     }, Date.now());
     saveRun(run);
     return run;
+  }
+
+  // Never stop for a missing budget: assume a typical one for this kind of
+  // project, say so, and let the owner change it on the quote.
+  if (u.robot_type && !u.budget_jod && !overrides.budget_jod) {
+    u.budget_jod = typicalBudget(u.robot_type, u.extra_roles.length + u.unknown_parts.length);
+    u.budget_assumed = true;
+    u.missing = u.missing.filter((m) => m !== 'budget');
+    u.assumptions_ar.push(`ما ذكرت ميزانية، فافترضت ${u.budget_jod} دينار (السعر المعتاد لهيك مشروع). عدّلها من العرض إذا بدك.`);
+    u.assumptions_en.push(`No budget was given, so I assumed ${u.budget_jod} JD (typical for this kind of project). Change it on the quote if you like.`);
+    const lastStep = run.trace[run.trace.length - 1];
+    lastStep.decided_ar += ` ${u.assumptions_ar[u.assumptions_ar.length - 1]}`;
+    lastStep.decided_en += ` ${u.assumptions_en[u.assumptions_en.length - 1]}`;
   }
 
   if (u.missing.length) {

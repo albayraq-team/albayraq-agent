@@ -447,7 +447,11 @@ function keptStandoffs(standoffs: Standoff[], kept: P2[][]): Standoff[] {
 /** Printed standoff: M-size boss 6 mm tall with a 1.2 mm collar at the root so it does not snap off. */
 function standoffMesh(s: Standoff, z0: number): Mesh {
   const { r, boss } = SCREWS[s.screw];
-  return merge(tube(s.at[0], s.at[1], z0, z0 + 6, boss, r, 16), tube(s.at[0], s.at[1], z0, z0 + 1.2, boss + 1.2, r, 16));
+  // The boss sinks 0.6 mm into the plate and the collar overlaps the boss, so
+  // the pieces overlap as volumes and never share an edge (a shared edge is a
+  // non-manifold edge that some slicers flag). The pilot is 2 % narrower than
+  // the plate hole so the two holes do not share faces either.
+  return merge(tube(s.at[0], s.at[1], z0 - 0.6, z0 + 6, boss, r * 0.98, 16), tube(s.at[0], s.at[1], z0 - 0.3, z0 + 1.2, boss + 1.2, boss - 0.5, 16));
 }
 
 /** Triangular rib in the X-Z plane (corner at (x, z), legs dx and dz), t thick from y0. */
@@ -1623,7 +1627,8 @@ function enclosureDesign(items: QuoteItem[], title: string): MechanicalDesign {
   wallMeshes.push(plateYZ(rect(-Wo / 2, 0, Wo / 2, Ho), cleanHoles(rect(-Wo / 2, 0, Wo / 2, Ho), frontHoles), Lo - WALL, WALL));
   for (const side of [-1, 1] as const) {
     const y0 = side === -1 ? -Wo / 2 : Wo / 2 - WALL;
-    wallMeshes.push(plateXZ(rect(WALL, 0, Lo - WALL, Ho), cleanHoles(rect(WALL, 0, Lo - WALL, Ho), ventHoles), y0, WALL));
+    // 0.5 mm into the front and rear walls: overlapping volumes, no shared corner edges.
+    wallMeshes.push(plateXZ(rect(WALL - 0.5, 0, Lo - WALL + 0.5, Ho), cleanHoles(rect(WALL - 0.5, 0, Lo - WALL + 0.5, Ho), ventHoles), y0, WALL));
   }
   const floorMesh = extrude(floorOutline, floorHoles, 0, floorTop);
   const postMeshes = posts.map(([x, y]) => tube(x, y, floorTop, Ho, postR, 1.25, 18)); // M3 thread-forming screw pilot

@@ -74,7 +74,7 @@ export interface CheckFix {
 
 export interface Check {
   id: string;
-  category: 'voltage' | 'current' | 'logic' | 'pins' | 'power' | 'platform' | 'budget';
+  category: 'voltage' | 'current' | 'logic' | 'pins' | 'power' | 'platform' | 'mechanical' | 'budget';
   status: CheckStatus;
   refs: string[];
   title_en: string;
@@ -261,6 +261,25 @@ export function runChecks(items: QuoteItem[], budgetJod: number, totalJod: numbe
     return checks;
   }
   const byRole = (role: string) => items.filter((i) => i.role === role);
+  // Walker and humanoid frame kits have pockets for standard-size servos and
+  // legs that need real torque: micro servos neither fit nor lift the robot.
+  {
+    const frame = items.find((i) => /^FRAME-(QUADRUPED|HEXAPOD|HUMANOID)$/.test(i.model));
+    const micro = items.filter((i) => i.role === 'servo' && ['SG90', 'MG90S'].includes(i.model));
+    if (frame && micro.length) {
+      checks.push({
+        id: 'servo-size',
+        category: 'mechanical',
+        status: 'fail',
+        refs: ['servo', 'frame_kit'],
+        title_en: 'Micro servos are too small for this frame',
+        title_ar: 'السيرفوهات الصغيرة ما بتناسب هالهيكل',
+        detail_en: `${frame.name} has pockets for standard servos, and each leg joint needs about 10 kg·cm; ${micro[0].model} gives about 2 kg·cm.`,
+        detail_ar: `${frame.name} مصمم لسيرفوهات بالحجم العادي، وكل مفصل رجل بدو حوالي 10 كغم·سم، والـ${micro[0].model} بعطي حوالي 2 بس.`,
+        fix: { action: 'swap', role: 'servo', to_model: 'MG996R', auto: true },
+      });
+    }
+  }
   const ctrl = controllerSpecFor(items);
   const battery = batteryFor(items);
   const driverItem = byRole('motor_driver')[0];

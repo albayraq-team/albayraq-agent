@@ -25,9 +25,10 @@
       "request": "روبوت بيبعد عن الحيطان لمشروع تخرج",
       "expect": {
         "robot_type": "obstacle_avoider",
-        "budget_jod": null,
-        "status": "needs_input"
-      }
+        "budget_jod": 45,
+        "status": "awaiting_approval"
+      },
+      "note": "No budget: the agent assumes a typical one and says so instead of stopping."
     },
     {
       "id": "S04",
@@ -134,10 +135,11 @@
       "id": "S15",
       "request": "بدي روبوت",
       "expect": {
-        "robot_type": null,
-        "budget_jod": null,
-        "status": "needs_input"
-      }
+        "robot_type": "custom",
+        "budget_jod": 60,
+        "status": "awaiting_approval"
+      },
+      "note": "Just \"a robot\": start from a general mobile base with an assumed budget."
     },
     {
       "id": "D01",
@@ -317,7 +319,8 @@
     {
       "id": "U07",
       "request": "روبوت -50 دينار",
-      "expect_status": "needs_input"
+      "expect_status": "awaiting_approval",
+      "note": "A negative budget is ignored and a typical budget assumed."
     },
     {
       "id": "U08",
