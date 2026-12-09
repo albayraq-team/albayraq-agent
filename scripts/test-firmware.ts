@@ -21,7 +21,7 @@ let ok = 0, bad = 0, skipped = 0;
 for (const [n, c] of requests.entries()) {
   const run: any = await startRun({ message: c.q });
   const src: string | undefined = run.code?.filename.endsWith('.ino') ? run.code.content : undefined;
-  if (!src || !/Board: (Arduino Uno|Arduino Nano|ESP32 DevKit)/.test(src)) { skipped += 1; continue; }
+  if (!src || !/Board: (Arduino|ESP32 Dev|Raspberry Pi Pico|Generic STM32)/.test(src)) { skipped += 1; continue; }
   const headers = [...src.matchAll(/#include <([^>]+)>/g)].map((m) => m[1]);
   if (headers.some((h) => !fs.existsSync(path.join(stubs, h)))) { skipped += 1; continue; }
   const file = path.join(tmp, `s${n}.cpp`);
