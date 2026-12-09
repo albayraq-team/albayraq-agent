@@ -80,6 +80,7 @@ const BOARDS: Record<string, BoardDim> = {
   'LM2596-5V': { l: 43, w: 21, h: 14, holes: [[-15, -7.5], [15, 7.5]], screw: 'M3', color: '#1971c2', src: 'typical LM2596 module (two diagonal holes)' },
   MP1584: { l: 22, w: 17, h: 4, holes: [], color: '#1971c2', src: 'typical module (no holes)' },
   'UBEC-5V-5A': { l: 45, w: 28, h: 10, holes: [], color: '#212529', src: 'shrink-wrapped, cable ties' },
+  'BEC-20A': { l: 50, w: 28, h: 13, holes: [], color: '#1b1e22', src: 'shrink-wrapped, cable ties' },
   'HC-05': { l: 44, w: 16, h: 4, holes: [], color: '#1971c2', src: 'typical module (no holes)' },
   PCA9685: { l: 62.2, w: 25.4, h: 8, holes: centred(55.9, 19.1), screw: 'M2.5', color: '#1864ab', src: 'Adafruit PCA9685 drawing' },
   'ST3215-BUS': { l: 40, w: 30, h: 8, holes: [], color: '#343a40', src: 'Waveshare bus adapter' },
@@ -102,7 +103,7 @@ const BOARDS: Record<string, BoardDim> = {
 /** Typical masses (g) used for the balance and drive checks. */
 const MASS_G: Record<string, number> = {
   'NANO-R3': 7, 'UNO-R3': 25, OWNED: 25, 'ESP32-DEVKIT': 10, 'PICO-W': 4, 'F411-BLACK-PILL': 5, 'PI-5-4GB': 46, 'ORIN-NANO-SUPER': 176,
-  L298N: 30, TB6612FNG: 3, DRV8833: 2, BTS7960: 66, MDD10A: 60, 'LM2596-5V': 12, MP1584: 2, 'UBEC-5V-5A': 12,
+  L298N: 30, TB6612FNG: 3, DRV8833: 2, BTS7960: 66, MDD10A: 60, 'LM2596-5V': 12, MP1584: 2, 'UBEC-5V-5A': 12, 'BEC-20A': 25,
   'HC-05': 3, PCA9685: 9, MPU6050: 3, MPU9250: 3, BNO085: 3, NRF24L01: 4, 'ELRS-2.4': 2, 'HC-SR04': 9, VL53L0X: 1, 'TF-LUNA': 5,
   'ESP32-CAM': 10, 'CAM-V3': 4, 'TCRT5000-5CH': 8, 'QTR-8RC': 3, 'LINE-16CH': 15, SG90: 9, MG90S: 14, MG996R: 55,
   'AA-4x': 120, 'BAT-18650-2S': 110, '2S-2200': 125, '3S-5200': 380, '6S-16000': 2000, OWNED_BATTERY: 110,

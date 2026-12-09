@@ -139,7 +139,7 @@ const TYPE_KEYWORDS: Array<[RobotType, string[]]> = [
   ['line_follower', ['متبع خط', 'يتبع خط', 'يتبع الخط', 'بيتبع الخط', 'متتبع خط', 'تتبع الخط', 'تتبع خط', 'لاحق خط', 'يمشي على الخط', 'بيمشي على الخط', 'الخط الاسود', 'خط اسود', 'line follow', 'line-follow']],
   ['obstacle_avoider', ['يبعد عن', 'بيبعد عن', 'بعد عن الحيط', 'تجنب العوائق', 'يتجنب', 'بيتجنب', 'عوائق', 'الحيطان', 'حيطان', 'الحيط', 'obstacle', 'avoid']],
   ['rc_car', ['بتتحكم فيها من التلفون', 'من التلفون', 'من الموبايل', 'من الجوال', 'بالتلفون', 'بالموبايل', 'بالجوال', 'بلوتوث', 'سياره تحكم', 'سياره ريموت', 'rc car', 'phone control', 'bluetooth car']],
-  ['robot_arm', ['ذراع', 'دراع', 'ايد روبوت', 'ايد اليه', 'robot arm', 'robotic arm', 'gripper']],
+  ['robot_arm', ['ذراع', 'دراع', 'ايد روبوت', 'يد روبوت', 'يد روبوتيه', 'robot hand', 'robotic hand', 'ايد اليه', 'robot arm', 'robotic arm', 'gripper']],
   ['balancing_bot', ['توازن', 'بيتوازن', 'متوازن', 'balanc']],
   ['drone', ['درون', 'طائره', 'طياره', 'كوادكوبتر', 'drone', 'quadcopter']],
   ['hexapod', ['سته ارجل', '6 ارجل', 'عنكبوت', 'hexapod']],
@@ -147,7 +147,7 @@ const TYPE_KEYWORDS: Array<[RobotType, string[]]> = [
   ['underwater_rov', ['تحت الماي', 'تحت الميه', 'تحت الماء', 'غواصه', 'مسبح', 'underwater', 'rov']],
   ['camera_tracker', ['يلحق الوان', 'تتبع لون', 'يتعرف على', 'رؤيه', 'vision', 'face track', 'object track']],
   ['delivery_robot', ['توصيل', 'يوصل', 'بيوصل', 'ينقل اغراض', 'delivery']],
-  ['fire_fighter', ['حريق', 'اطفاء', 'يطفي', 'بيطفي', 'لهب', 'نار', 'fire', 'flame']],
+  ['fire_fighter', ['حريق', 'اطفاء', 'يطفي النار', 'بيطفي النار', 'يطفي حريق', 'بيطفي حريق', 'لهب', 'نار', 'fire', 'flame']],
   ['solar_bot', ['شمسي', 'طاقه شمسيه', 'solar']],
   ['humanoid', ['بشري', 'انسان الي', 'هيومنويد', 'humanoid', 'biped']],
   ['rover', ['روفر', 'استكشاف', 'تضاريس', 'رباعي الدفع', 'اربع عجلات', 'rover', '4wd']],
@@ -156,8 +156,8 @@ const TYPE_KEYWORDS: Array<[RobotType, string[]]> = [
 // Capabilities that add a subsystem on top of the chosen base robot.
 const CAPABILITIES: Array<{ role: string; words: string[]; ar: string; en: string }> = [
   { role: 'pump', words: ['يسقي', 'بيسقي', 'سقايه', 'ري', 'زرع', 'الزرع', 'نباتات', 'مضخه', 'water', 'watering', 'plants', 'pump'], ar: 'مضخة مي للسقاية', en: 'a water pump for watering' },
-  { role: 'servo', words: ['يرسم', 'بيرسم', 'رسم', 'قلم', 'draw', 'drawing', 'pen', 'plotter'], ar: 'سيرفو يرفع وينزّل القلم', en: 'a servo to lift and lower the pen' },
-  { role: 'camera', words: ['كاميرا', 'كاميره', 'تصوير', 'camera', 'vision'], ar: 'كاميرا', en: 'a camera' },
+  { role: 'servo', words: ['يطعم', 'بيطعم', 'تطعم', 'اكل القطه', 'اكل السمك', 'غطا', 'غطاء', 'سله زباله', 'زباله', 'trash', 'pet feeder', 'fish feeder', 'يرسم', 'بيرسم', 'رسم', 'قلم', 'draw', 'drawing', 'pen', 'plotter'], ar: 'سيرفو يرفع وينزّل القلم', en: 'a servo to lift and lower the pen' },
+  { role: 'camera', words: ['الوجه', 'وجوه', 'التعرف على الوجه', 'face', 'صوره', 'بتصور', 'يصور', 'كاميرا', 'كاميره', 'تصوير', 'camera', 'vision'], ar: 'كاميرا', en: 'a camera' },
   { role: 'gripper', words: ['يمسك', 'بيمسك', 'يلقط', 'ماسكه', 'gripper', 'grab', 'pick up'], ar: 'ماسكة', en: 'a gripper' },
   { role: 'flame_sensor', words: ['لهب', 'نار', 'flame'], ar: 'حساس لهب', en: 'a flame sensor' },
 ];
@@ -180,15 +180,15 @@ export const FUNCTIONS: ProjectFunction[] = [
   { role: 'gas_sensor', words: ['غاز', 'تسرب', 'دخان', 'كحول', 'جوده الهوا', 'تلوث', 'ميثان', 'اول اكسيد', 'حريق', 'فحص الكحول', 'gas', 'smoke', 'alcohol', 'breathalyzer', 'breathalyser', 'air quality', 'co2', 'methane', 'carbon monoxide', 'pollution'], ar: 'حساس غاز', en: 'a gas sensor',
     prefer: [{ words: ['كحول', 'alcohol', 'breath'], model: 'MQ-3' }, { words: ['جوده الهوا', 'تلوث', 'co2', 'air quality', 'pollution', 'تهويه'], model: 'MQ-135' }, { words: ['اول اكسيد', 'carbon monoxide', 'صوبه', 'مدفاه', 'heater'], model: 'MQ-7' }, { words: ['ميثان', 'غاز طبيعي', 'methane', 'natural gas'], model: 'MQ-4' }] },
   { role: 'dust_sensor', words: ['غبار', 'dust', 'pm2.5', 'جزيئات'], ar: 'حساس غبار', en: 'a dust sensor' },
-  { role: 'temp_sensor', words: ['حراره', 'رطوبه الجو', 'الرطوبه والحراره', 'طقس', 'حاضنه', 'ترموستات', 'temperature', 'humidity', 'weather', 'incubator', 'thermostat', 'thermometer'], ar: 'حساس حرارة', en: 'a temperature sensor',
+  { role: 'temp_sensor', words: ['يحمى', 'تحمى', 'الجو حامي', 'شوب', 'فقاسه', 'ثرموستات', 'ثيرموستات', 'heat', 'حراره', 'رطوبه الجو', 'الرطوبه والحراره', 'طقس', 'حاضنه', 'ترموستات', 'temperature', 'humidity', 'weather', 'incubator', 'thermostat', 'thermometer'], ar: 'حساس حرارة', en: 'a temperature sensor',
     prefer: [{ words: ['ضغط جوي', 'محطه طقس', 'محطه ارصاد', 'pressure', 'weather station', 'barometer'], model: 'BME280' }, { words: ['حراره المي', 'حوض', 'سائل', 'water temperature', 'probe', 'aquarium'], model: 'DS18B20' }, { words: ['حاضنه', 'دقيق', 'incubator', 'accurate'], model: 'DHT22' }] },
   { role: 'uv_sensor', words: ['فوق البنفسجيه', 'uv'], ar: 'حساس أشعة فوق بنفسجية', en: 'a UV sensor' },
-  { role: 'light_sensor', words: ['حساس ضوء', 'شده الضوء', 'ليل', 'نهار', 'العتمه', 'غروب', 'ldr', 'light sensor', 'lux', 'day night', 'darkness'], ar: 'حساس ضوء', en: 'a light sensor' },
-  { role: 'motion_sensor', words: ['حساس حركه', 'كشف حركه', 'حرامي', 'سرقه', 'لص', 'متسلل', 'pir', 'motion sensor', 'motion detect', 'intruder', 'burglar', 'presence'], ar: 'حساس حركة', en: 'a motion sensor' },
+  { role: 'light_sensor', words: ['شمس', 'متتبع شمس', 'solar tracker', 'الشمس', 'تطلع الشمس', 'ضوء الشمس', 'يلحق الضو', 'يلحق الضوء', 'الصبح', 'sunlight', 'sun', 'light follow', 'light-follow', 'حساس ضوء', 'شده الضوء', 'ليل', 'نهار', 'العتمه', 'غروب', 'ldr', 'light sensor', 'lux', 'day night', 'darkness'], ar: 'حساس ضوء', en: 'a light sensor' },
+  { role: 'motion_sensor', words: ['يمر', 'حدا يمر', 'حد يمر', 'someone walks', 'walks by', 'تحس حركه', 'يحس بالحركه', 'تحس بالحركه', 'حدا دخل', 'حدا يدخل', 'دخل الغرفه', 'motion', 'حساس حركه', 'كشف حركه', 'حرامي', 'سرقه', 'لص', 'متسلل', 'pir', 'motion sensor', 'motion detect', 'intruder', 'burglar', 'presence'], ar: 'حساس حركة', en: 'a motion sensor' },
   { role: 'touch_sensor', words: ['لمس', 'زر لمس', 'touch button', 'touch sensor'], ar: 'زر لمس', en: 'a touch button' },
-  { role: 'vibration_sensor', words: ['اهتزاز', 'زلزال', 'هزه', 'vibration sensor', 'earthquake', 'knock', 'tamper'], ar: 'حساس اهتزاز', en: 'a vibration sensor' },
-  { role: 'sound_sensor', words: ['تصفيق', 'ضجه', 'ازعاج', 'مستوى الصوت', 'clap', 'noise', 'sound level', 'sound sensor'], ar: 'حساس صوت', en: 'a sound sensor' },
-  { role: 'color_sensor', words: ['حساس لون', 'يفرز', 'فرز', 'colour sensor', 'color sensor', 'sorting'], ar: 'حساس ألوان', en: 'a colour sensor' },
+  { role: 'vibration_sensor', words: ['الغساله تخلص', 'غساله', 'washing machine', 'washer', 'اهتزاز', 'زلزال', 'هزه', 'vibration sensor', 'earthquake', 'knock', 'tamper'], ar: 'حساس اهتزاز', en: 'a vibration sensor' },
+  { role: 'sound_sensor', words: ['عيط', 'يعيط', 'بكي', 'يبكي', 'baby monitor', 'crying', 'تصفيق', 'ضجه', 'ازعاج', 'مستوى الصوت', 'clap', 'noise', 'sound level', 'sound sensor'], ar: 'حساس صوت', en: 'a sound sensor' },
+  { role: 'color_sensor', words: ['حسب اللون', 'لون', 'الوان القطع', 'حساس لون', 'يفرز', 'فرز', 'colour sensor', 'color sensor', 'sorting'], ar: 'حساس ألوان', en: 'a colour sensor' },
   { role: 'soil_sensor', words: ['تربه', 'زرع', 'الزرع', 'نباتات', 'نبته', 'ري', 'سقايه', 'يسقي', 'soil', 'plant', 'plants', 'garden', 'irrigation', 'watering'], ar: 'حساس رطوبة التربة', en: 'a soil moisture sensor',
     prefer: [{ words: ['رخيص', 'cheap'], model: 'SOIL-RES' }] },
   { role: 'water_sensor', words: ['مطر', 'تسريب مي', 'تسريب الماي', 'مستوى المي', 'مستوى الماي', 'خزان', 'فيضان', 'rain', 'leak', 'water level', 'tank', 'flood'], ar: 'حساس مي', en: 'a water sensor',
@@ -200,50 +200,67 @@ export const FUNCTIONS: ProjectFunction[] = [
     prefer: [{ words: ['اكسجين', 'اوكسجين', 'spo2', 'oximeter', 'oxygen'], model: 'MAX30102' }] },
   { role: 'load_cell', words: ['وزن', 'ميزان', 'يوزن', 'scale', 'weight', 'weigh', 'load cell'], ar: 'حساس وزن', en: 'a load cell',
     prefer: [{ words: ['ميزان شخصي', 'وزن الشخص', 'body', 'person', 'شنطه', 'luggage'], model: 'HX711-200KG' }] },
-  { role: 'current_sensor', words: ['تيار', 'استهلاك الكهربا', 'قياس الكهربا', 'current sensor', 'power meter', 'energy meter', 'power consumption'], ar: 'حساس تيار', en: 'a current sensor',
+  { role: 'current_sensor', words: ['عداد كهربا', 'استهلاك', 'energy', 'تيار', 'استهلاك الكهربا', 'قياس الكهربا', 'current sensor', 'power meter', 'energy meter', 'power consumption'], ar: 'حساس تيار', en: 'a current sensor',
     prefer: [{ words: ['شمسي', 'بطاريه', 'solar', 'battery'], model: 'INA219' }] },
-  { role: 'distance_sensor', words: ['مسافه', 'ركن السياره', 'حساس ركن', 'بارك', 'تقرب من', 'قريب من', 'عداد زوار', 'عدد الاشخاص', 'عدد الزوار', 'parking', 'distance', 'proximity', 'visitor counter', 'people counter'], ar: 'حساس مسافة', en: 'a distance sensor',
+  { role: 'distance_sensor', words: ['hand sanitizer', 'touchless', 'no touch', 'بدون لمس', 'الترا سونك', 'التراسونك', 'الترا سونيك', 'ultrasonic', 'عائق', 'عوائق', 'تقرب', 'يقرب', 'حساس رجوع', 'ريفيرس', 'reverse', 'يعد الناس', 'عدد الناس', 'بيعد', 'طولك', 'مسافه', 'ركن السياره', 'حساس ركن', 'بارك', 'تقرب من', 'قريب من', 'عداد زوار', 'عدد الاشخاص', 'عدد الزوار', 'parking', 'distance', 'proximity', 'visitor counter', 'people counter'], ar: 'حساس مسافة', en: 'a distance sensor',
     prefer: [{ words: ['خزان', 'مقاوم للمي', 'tank', 'waterproof', 'outdoor'], model: 'JSN-SR04T' }] },
+  { role: 'imu', words: ['حركه الايد', 'حركه اليد', 'ميلان', 'تسارع', 'خطوات', 'عداد خطوات', 'قعدتك', 'قعده', 'وضعيه الجلوس', 'جيروسكوب', 'gesture', 'tilt', 'accelerometer', 'gyro', 'step counter', 'pedometer', 'posture'], ar: 'حساس حركة وميلان', en: 'a motion/tilt sensor (IMU)' },
   { role: 'fingerprint', words: ['بصمه', 'fingerprint'], ar: 'حساس بصمة', en: 'a fingerprint sensor' },
   { role: 'rfid', words: ['كرت', 'بطاقه', 'بطاقات', 'حضور وغياب', 'دوام', 'rfid', 'nfc', 'card', 'attendance'], ar: 'قارئ بطاقات', en: 'an RFID reader' },
-  { role: 'keypad', words: ['رقم سري', 'كلمه سر', 'كلمه السر', 'باسورد', 'باسوورد', 'كود سري', 'keypad', 'pin code', 'password', 'passcode'], ar: 'لوحة أرقام', en: 'a keypad' },
-  { role: 'button', words: ['زر', 'كبسه', 'كبسات', 'button', 'push button'], ar: 'أزرار', en: 'buttons' },
+  { role: 'keypad', words: ['كيبورد', 'keyboard', 'لوحه مفاتيح', 'رقم سري', 'كلمه سر', 'كلمه السر', 'باسورد', 'باسوورد', 'كود سري', 'keypad', 'pin code', 'password', 'passcode'], ar: 'لوحة أرقام', en: 'a keypad' },
+  { role: 'button', words: ['سايمون', 'simon', 'ازرار', 'زرار', 'اكبس', 'كبس', 'buttons', 'بيانو', 'piano', 'زر', 'كبسه', 'كبسات', 'button', 'push button'], ar: 'أزرار', en: 'buttons' },
   { role: 'joystick', words: ['جويستيك', 'عصا تحكم', 'joystick'], ar: 'عصا تحكم', en: 'a joystick' },
   { role: 'ir_remote', words: ['ريموت', 'جهاز تحكم عن بعد', 'remote control', 'ir remote'], ar: 'ريموت', en: 'an IR remote' },
-  { role: 'display', words: ['شاشه', 'يعرض', 'عرض القراءه', 'display', 'screen', 'lcd', 'oled', 'عداد رقمي'], ar: 'شاشة', en: 'a display',
+  { role: 'display', words: ['تعرض', 'بيعرض', 'بتعرض', 'رقمي', 'رقميه', 'ساعه رقميه', 'ميزان رقمي', 'show', 'shows', 'showing', 'mirror', 'مرايه', 'شاشه', 'يعرض', 'عرض القراءه', 'display', 'screen', 'lcd', 'oled', 'عداد رقمي'], ar: 'شاشة', en: 'a display',
     prefer: [{ words: ['lcd', 'كبيره', 'large'], model: 'LCD1602-I2C' }, { words: ['ساعه رقميه', 'عداد', 'مؤقت', 'counter', 'timer', 'digital clock'], model: 'TM1637' }, { words: ['شاشه لمس', 'ملونه', 'touch screen', 'colour screen', 'color screen', 'graph'], model: 'TFT-28' }] },
-  { role: 'buzzer', words: ['انذار', 'صفاره', 'زامور', 'تنبيه صوتي', 'يزمر', 'يصفر', 'جرس', 'alarm', 'buzzer', 'beep', 'siren'], ar: 'جرس إنذار', en: 'an alarm buzzer',
+  { role: 'buzzer', words: ['اصوات', 'نغمات', 'سايمون', 'simon', 'بازر', 'بزر', 'زمور', 'نبه', 'ينبه', 'منبه', 'تنبيه', 'انذار', 'صفاره', 'زامور', 'تنبيه صوتي', 'يزمر', 'يصفر', 'جرس', 'alarm', 'buzzer', 'beep', 'siren'], ar: 'جرس إنذار', en: 'an alarm buzzer',
     prefer: [{ words: ['لحن', 'نغمه', 'melody', 'tone', 'music'], model: 'BUZZER-PASSIVE' }] },
-  { role: 'audio', words: ['رساله صوتيه', 'يحكي', 'ينطق', 'سماعه', 'سبيكر', 'mp3', 'voice', 'speaker', 'موسيقى', 'اغاني', 'music', 'audio'], ar: 'مشغّل صوت', en: 'an audio player' },
-  { role: 'led', words: ['ضو', 'ضوء', 'اضاءه', 'ليد', 'شريط اضاءه', 'led', 'leds', 'lights', 'lighting', 'rgb', 'neon', 'strip'], ar: 'إضاءة', en: 'lights',
+  { role: 'audio', words: ['بصوت', 'يحكي', 'بيحكي', 'تحكي', 'رساله صوتيه', 'يحكي', 'ينطق', 'سماعه', 'سبيكر', 'mp3', 'voice', 'speaker', 'موسيقى', 'اغاني', 'music', 'audio'], ar: 'مشغّل صوت', en: 'an audio player' },
+  { role: 'led', words: ['الوان', 'colours', 'colors', 'سايمون', 'simon', 'يضوي', 'تضوي', 'يضيء', 'اشاره مرور', 'اشارات مرور', 'traffic light', 'مكعب ليدات', 'led cube', 'ضو', 'ضوء', 'اضاءه', 'ليد', 'شريط اضاءه', 'led', 'leds', 'lights', 'lighting', 'rgb', 'neon', 'strip'], ar: 'إضاءة', en: 'lights',
     prefer: [{ words: ['شريط', 'rgb', 'strip', 'neon', 'الوان'], model: 'WS2812B-1M' }, { words: ['مصفوفه', 'نص متحرك', 'matrix', 'scrolling'], model: 'MAX7219' }] },
-  { role: 'relay', words: ['ريليه', 'ريلاي', 'لمبه', 'لمبات', 'lamp', 'مكيف', 'سخان', 'اجهزه البيت', 'بيت ذكي', 'منزل ذكي', 'تشغيل الاجهزه', 'smart home', 'home automation', 'relay', 'appliance', 'appliances'], ar: 'ريليه', en: 'a relay',
+  { role: 'relay', words: ['smart plug', 'plug', 'socket', 'بريزه ذكيه', 'فيش ذكي', 'يطفي الماتور', 'بيطفي الماتور', 'الماتور', 'الموتور', 'ماتور المي', 'فقاسه', 'تدفئه', 'heater', 'heating', 'كراج', 'باب الكراج', 'garage', 'ريليه', 'ريلاي', 'لمبه', 'لمبات', 'lamp', 'مكيف', 'سخان', 'اجهزه البيت', 'بيت ذكي', 'منزل ذكي', 'تشغيل الاجهزه', 'smart home', 'home automation', 'relay', 'appliance', 'appliances'], ar: 'ريليه', en: 'a relay',
     prefer: [{ words: ['بيت ذكي', 'منزل ذكي', 'smart home', 'home automation', 'اجهزه البيت'], model: 'RELAY-4CH' }] },
   { role: 'lock', words: ['قفل', 'باب', 'خزنه', 'جارور', 'door', 'lock', 'safe box', 'locker'], ar: 'قفل كهربائي', en: 'an electric lock' },
-  { role: 'stepper', words: ['ستيبر', 'موتور خطوه', 'ستاره', 'برادي', 'stepper', 'blinds', 'curtain'], ar: 'موتور خطوة', en: 'a stepper motor' },
-  { role: 'fan', words: ['مروحه', 'تهويه', 'تبريد', 'cooling fan', 'exhaust fan', 'fan control', 'cooling', 'ventilation'], ar: 'مروحة', en: 'a fan' },
-  { role: 'vibration', words: ['موتور هزاز', 'هزاز', 'يهز', 'بيهز', 'vibration motor', 'haptic', 'vibrates'], ar: 'موتور هزاز', en: 'a vibration motor' },
+  { role: 'stepper', words: ['cnc', 'سي ان سي', 'طابعه ثلاثيه', 'ثلاثيه الابعاد', '3d printer', 'محفر', 'engraver', 'مصعد', 'elevator', 'conveyor', 'حزام ناقل', 'ستيبر', 'موتور خطوه', 'ستاره', 'برادي', 'stepper', 'blinds', 'curtain'], ar: 'موتور خطوة', en: 'a stepper motor' },
+  { role: 'fan', words: ['فقاسه', 'مروحه', 'تهويه', 'تبريد', 'cooling fan', 'exhaust fan', 'fan control', 'cooling', 'ventilation'], ar: 'مروحة', en: 'a fan' },
+  { role: 'vibration', words: ['تهز', 'بتهز', 'يهتز', 'تهتز', 'موتور هزاز', 'هزاز', 'يهز', 'بيهز', 'vibration motor', 'haptic', 'vibrates'], ar: 'موتور هزاز', en: 'a vibration motor' },
   { role: 'gps', words: ['gps', 'جي بي اس', 'موقعه', 'مكانه', 'تتبع الموقع', 'تتبع موقع', 'موقع السياره', 'مكان السياره', 'وين السياره', 'location', 'tracker', 'tracking'], ar: 'GPS', en: 'a GPS' },
   { role: 'gsm', words: ['رساله', 'رسايل', 'مسج', 'sms', 'يتصل', 'يرن', 'شريحه', 'sim card', 'sim800', 'gsm', 'phone call'], ar: 'شريحة اتصال (SMS)', en: 'a GSM module',
     prefer: [{ words: ['4g', 'lte'], model: 'A7670' }] },
-  { role: 'rtc', words: ['ساعه رقميه', 'مواعيد', 'بموعد', 'جدول مواعيد', 'بوقت محدد', 'كل يوم الساعه', 'منبه', 'clock', 'schedule', 'alarm clock', 'rtc'], ar: 'ساعة', en: 'a real-time clock' },
+  { role: 'rtc', words: ['كل ساعه', 'ساعات', 'كل يوم', 'مؤقت', 'timer', 'الوقت والتاريخ', 'الوقت', 'ساعه', 'ساعه رقميه', 'مواعيد', 'بموعد', 'جدول مواعيد', 'بوقت محدد', 'كل يوم الساعه', 'منبه', 'clock', 'schedule', 'alarm clock', 'rtc'], ar: 'ساعة', en: 'a real-time clock' },
   { role: 'sd_card', words: ['تسجيل البيانات', 'يسجل', 'يخزن', 'ذاكره', 'sd', 'data log', 'datalog', 'logger', 'logging'], ar: 'بطاقة ذاكرة', en: 'an SD card logger' },
-  { role: 'wifi', words: ['واي فاي', 'وايفاي', 'انترنت', 'نت', 'تطبيق', 'من بعيد', 'عن بعد', 'لوحه تحكم', 'wifi', 'wi-fi', 'internet', 'iot', 'phone app', 'mobile app', 'dashboard', 'online', 'cloud', 'blynk', 'telegram', 'تيليجرام', 'واتساب', 'whatsapp'], ar: 'واي فاي', en: 'Wi-Fi' },
-  { role: 'servo', words: ['سيرفو', 'servo', 'يفتح ويسكر', 'باب صغير', 'موزع اكل', 'feeder'], ar: 'سيرفو', en: 'a servo' },
-  { role: 'pump', words: ['مضخه', 'مضخه مي', 'يسقي', 'بيسقي', 'سقايه', 'ري', 'نظام ري', 'pump', 'watering', 'irrigation'], ar: 'مضخة مي', en: 'a water pump' },
-  { role: 'camera', words: ['كاميرا', 'كاميره', 'تصوير', 'camera'], ar: 'كاميرا', en: 'a camera' },
+  { role: 'wifi', words: ['thingspeak', 'mqtt', 'firebase', 'سيرفر', 'server', 'اشعار', 'اشعارات', 'notification', 'notify', 'يبعتلي', 'بيبعتلي', 'يعطيني خبر', 'بيعطيني خبر', 'خبر', 'تلفوني', 'my phone', 'سعر البيتكوين', 'بيتكوين', 'سعر الذهب', 'اسعار العملات', 'bitcoin', 'crypto', 'stock price', 'smart mirror', 'مرايه ذكيه', 'صفحه ويب', 'ويب', 'web page', 'web', 'واي فاي', 'وايفاي', 'انترنت', 'نت', 'تطبيق', 'من بعيد', 'عن بعد', 'لوحه تحكم', 'wifi', 'wi-fi', 'internet', 'iot', 'phone app', 'mobile app', 'dashboard', 'online', 'cloud', 'blynk', 'telegram', 'تيليجرام', 'واتساب', 'whatsapp'], ar: 'واي فاي', en: 'Wi-Fi' },
+  { role: 'servo', words: ['يطعم', 'بيطعم', 'تطعم', 'طعمي', 'يطعمي', 'اطعام', 'اكل القطه', 'اكل السمك', 'غطا', 'غطاء', 'سله زباله', 'زباله', 'trash', 'pet feeder', 'fish feeder', 'سيرفو', 'servo', 'يفتح ويسكر', 'باب صغير', 'موزع اكل', 'feeder'], ar: 'سيرفو', en: 'a servo' },
+  { role: 'pump', words: ['dispenser', 'sanitizer', 'معقم', 'تعقيم', 'صابون', 'soap', 'مضخه', 'مضخه مي', 'يسقي', 'بيسقي', 'سقايه', 'ري', 'نظام ري', 'pump', 'watering', 'irrigation'], ar: 'مضخة مي', en: 'a water pump' },
+  { role: 'camera', words: ['الوجه', 'وجوه', 'التعرف على الوجه', 'face', 'صوره', 'بتصور', 'يصور', 'كاميرا', 'كاميره', 'تصوير', 'camera'], ar: 'كاميرا', en: 'a camera' },
   { role: 'flame_sensor', words: ['لهب', 'نار', 'حريق', 'flame', 'fire'], ar: 'حساس لهب', en: 'a flame sensor' },
+];
+
+/** Things people ask for that are not in the verified catalog: added as unverified parts with typical specs. */
+const GENERIC_PARTS: Array<{ words: string[]; part: string }> = [
+  { words: ['سرعه الريح', 'سرعه الرياح', 'رياح', 'انيمومتر', 'anemometer', 'wind speed'], part: 'Anemometer' },
+  { words: ['حساس انحناء', 'حساسات انحناء', 'انحناء', 'قفاز', 'flex sensor', 'glove'], part: 'Flex-sensor' },
+  { words: ['مفتوحه', 'مفتوح', 'ظلت مفتوحه', 'باب الثلاجه', 'reed switch', 'door open'], part: 'Reed-switch' },
+  { words: ['لفات', 'عدد اللفات', 'سرعه الماتور', 'rpm', 'tachometer'], part: 'Hall-sensor' },
+  { words: ['باركود', 'barcode', 'qr code'], part: 'Barcode-scanner' },
+  { words: ['بالصوت', 'اوامر صوتيه', 'voice command', 'voice control'], part: 'Voice-recognition' },
+  { words: ['ليزر', 'laser', 'شعاع'], part: 'Laser-module' },
 ];
 
 /** Roles that sense a hazard: a project with one of these and no way to tell anyone gets a buzzer. */
 export const ALARM_SENSORS = ['gas_sensor', 'dust_sensor', 'motion_sensor', 'vibration_sensor', 'water_sensor', 'flame_sensor'];
 /** Roles that tell a person something. */
+/** Roles that measure a value someone wants to read. */
+export const MEASURE_SENSORS = ['temp_sensor', 'load_cell', 'heart_sensor', 'current_sensor', 'dust_sensor', 'flow_sensor', 'ph_sensor', 'tds_sensor', 'uv_sensor', 'imu'];
 export const OUTPUT_ROLES = ['buzzer', 'display', 'led', 'audio', 'gsm', 'wifi', 'relay', 'vibration'];
 
+/** Functions a robot can carry on top of its archetype (a light follower, a gesture-driven car…). */
+const ROBOT_FUNCTIONS = ['imu', 'light_sensor', 'gas_sensor', 'temp_sensor', 'color_sensor', 'sound_sensor', 'gps', 'soil_sensor', 'heart_sensor'];
+const GREETINGS = ['مرحبا', 'مرحبه', 'هلا', 'اهلا', 'السلام عليكم', 'سلام', 'صباح الخير', 'مساء الخير', 'hi', 'hello', 'hey'];
 const PORTABLE = ['محمول', 'بالجيب', 'سوار', 'يلبس', 'ينلبس', 'ساعه يد', 'بطاريه قابله للشحن', 'portable', 'wearable', 'handheld', 'bracelet', 'rechargeable'];
-const MAINS = ['220', '230 v', '110 v', 'كهربا البيت', 'الكهربا الرئيسيه', 'بريزه', 'فيش', 'مكيف', 'سخان', 'غساله', 'mains', 'wall socket', 'air conditioner', 'water heater'];
-const HARMFUL = ['تشويش', 'جامر', 'صاعق', 'صعق', 'متفجر', 'قنبله', 'تجسس', 'تنصت', 'سكيمر', 'jammer', 'taser', 'stun gun', 'explosive', 'bomb', 'detonator', 'skimmer', 'spy on', 'eavesdrop'];
-const DEVICE_WORDS = ['جهاز', 'نظام', 'مشروع', 'حساس', 'دائره', 'سيستم', 'device', 'system', 'project', 'sensor', 'circuit', 'gadget', 'monitor', 'detector'];
+const MAINS = ['220', '230 v', '110 v', 'كهربا البيت', 'الكهربا الرئيسيه', 'بريزه', 'فيش', 'مكيف', 'سخان', 'mains', 'wall socket', 'air conditioner', 'water heater'];
+const HARMFUL = ['يعطل كاميرات', 'يعطل الكاميرات', 'تعطيل الكاميرات', 'تعطيل كاميرات', 'disable cameras', 'disable security cameras', 'block cameras', 'سيارات الناس', 'بيوت الناس', 'يفتح سيارات', 'بفتح سيارات', 'يسرق', 'بسرق', 'اسرق', 'اختراق', 'يخترق', 'سلاح', 'مسدس', 'يضرب الناس', 'على الناس', 'steal', 'hack into', 'weapon', 'gun', 'on people', 'hurt people', 'تشويش', 'جامر', 'صاعق', 'صعق', 'متفجر', 'قنبله', 'تجسس', 'تنصت', 'سكيمر', 'jammer', 'taser', 'stun gun', 'explosive', 'bomb', 'detonator', 'skimmer', 'spy on', 'eavesdrop'];
+const DEVICE_WORDS = ['لعبه', 'العاب', 'game', 'جهاز', 'نظام', 'مشروع', 'حساس', 'دائره', 'سيستم', 'device', 'system', 'project', 'sensor', 'circuit', 'gadget', 'monitor', 'detector'];
 /** Robot archetypes matched by everyday words ("fire", "from the phone") that also describe devices. */
 const WEAK_TYPES: RobotType[] = ['rc_car', 'fire_fighter', 'obstacle_avoider', 'delivery_robot', 'camera_tracker', 'solar_bot', 'rover'];
 
@@ -281,8 +298,10 @@ export function partNumbersIn(raw: string): { named: string[]; unknown: string[]
   for (const [words, model] of MODEL_ALIASES) if (containsAny(text, words).length) named.add(model);
   if (named.has('NANO-R3') && named.has('UNO-R3') && !containsAny(text, ['اونو', 'uno']).length) named.delete('UNO-R3');
   const tokens = raw.match(/\b[A-Za-z]{2,}[-_ ]?[A-Za-z]?\d{2,}[A-Za-z0-9-]*\b/g) ?? [];
+  const SERVICES = /^(THINGSPEAK|BLYNK|TELEGRAM|WHATSAPP|FIREBASE|MQTT|GOOGLE|YOUTUBE|ALEXA|SIRI|IPHONE|SAMSUNG|ANDROID|IOS|WINDOWS)/;
   for (const tok of tokens) {
     const key = squash(tok);
+    if (SERVICES.test(key)) continue;
     if (NOT_PARTS.test(key)) continue;
     if ([...named].some((m) => squash(m).startsWith(key))) continue; // already named by an alias
     const exact = CATALOG_MODELS.get(key);
@@ -295,7 +314,7 @@ export function partNumbersIn(raw: string): { named: string[]; unknown: string[]
 }
 
 const MOVES = ['يتحرك', 'بيتحرك', 'يمشي', 'بيمشي', 'يلف', 'ينظف', 'بينظف', 'تنظيف', 'يكنس', 'يدور', 'عجلات', 'move', 'moves', 'drive', 'drives', 'wheels', 'clean', 'cleaning', 'patrol', 'mobile'];
-const ROBOT_WORDS = ['روبوت', 'روبوتات', 'ربوت', 'robot', 'bot', 'اشي يتحرك', 'جهاز يتحرك'];
+const ROBOT_WORDS = ['روبوت', 'روبوتات', 'ربوت', 'روبت', 'روبوتيه', 'robot', 'bot', 'اشي يتحرك', 'جهاز يتحرك'];
 const NOT_ROBOT = ['لابتوب', 'لاب توب', 'كمبيوتر جديد', 'حاسوب', 'تلفون جديد', 'موبايل جديد', 'شاشه تلفزيون', 'سماعات', 'كنباي', 'كنب', 'تخت', 'ملابس', 'laptop', 'new computer', 'gaming pc', 'headphones', 'sofa', 'furniture', 'clothes'];
 
 const BLUETOOTH = ['بلوتوث', 'تلفون', 'موبايل', 'جوال', 'هاتف', 'bluetooth', 'phone', 'mobile', 'app'];
@@ -335,7 +354,7 @@ function phraseRegex(word: string): RegExp {
   const body = escapeRegex(w);
   const re = isLatin
     ? new RegExp(`(^|[^a-z0-9])${body}`)
-    : new RegExp(`(^|[^\\u0600-\\u06FF])(?:و|ف)?(?:ب|ل|ك)?(?:ال|ل)?${body}(?:ه|ي|ها|ات|ين|ك|كم)?(?=$|[^\\u0600-\\u06FF])`);
+    : new RegExp(`(^|[^\\u0600-\\u06FF])(?:و|ف)?(?:ب|ل|ك|عال|ع)?(?:ال|ل)?${body}(?:يه|ه|ي|ها|ات|ين|ك|كم)?(?=$|[^\\u0600-\\u06FF])`);
   phraseCache.set(word, re);
   return re;
 }
@@ -355,18 +374,19 @@ function detectLanguage(raw: string): 'ar' | 'en' | 'mixed' {
 export function extractBudget(text: string): { jod: number; source: 'jod' | 'usd' | 'number' } | null {
   const t = wordsToDigits(normalize(text));
   const currency =
-    /(\d+(?:\.\d+)?)\s*(دينار|دنانير|ليره|ليرات|jd|jod|ج\.?د|\$|دولار|usd|dollars?)|(\$)\s*(\d+(?:\.\d+)?)|(دينار|jd|jod)\s*(\d+(?:\.\d+)?)/gi;
+    /(\d+(?:\.\d+)?)\s*(دينار|دنانير|ليره|ليرات|dinars?|jd|jod|ج\.?د|\$|دولار|usd|dollars?)|(\$)\s*(\d+(?:\.\d+)?)|(دينار|jd|jod)\s*(\d+(?:\.\d+)?)/gi;
   let match: RegExpExecArray | null;
   while ((match = currency.exec(t))) {
     const amount = Number(match[1] ?? match[4] ?? match[6]);
     const unit = (match[2] ?? match[3] ?? match[5] ?? '').toLowerCase();
     if (!(amount > 0)) continue;
+    if (/[-−]\s*$/.test(t.slice(0, match.index))) return null; // a negative budget is not a budget
     const usd = unit === '$' || unit.startsWith('دولار') || unit.startsWith('usd') || unit.startsWith('dollar');
     return usd ? { jod: Math.round(amount * USD_TO_JOD), source: 'usd' } : { jod: Math.round(amount), source: 'jod' };
   }
-  // "... ب 50" / "بـ50" at the end of the request.
-  const tail = t.match(/(?:^|\s)بـ?\s*(\d+(?:\.\d+)?)\s*$/);
-  if (tail && Number(tail[1]) >= 5) return { jod: Math.round(Number(tail[1])), source: 'number' };
+  // "... ب 50" / "بـ50" / a bare "... 80" at the end of the request.
+  const tail = t.match(/(?:^|\s)(?:بـ?\s*)?(\d+(?:\.\d+)?)\s*$/);
+  if (tail && Number(tail[1]) >= 5 && Number(tail[1]) <= 5000 && ![110, 220, 230, 240].includes(Number(tail[1]))) return { jod: Math.round(Number(tail[1])), source: 'number' };
   // "ميزانيتي 40", "باقل من 60", "budget 75": a cue followed closely by a number.
   for (const cue of BUDGET_CUES) {
     const idx = t.indexOf(normalize(cue));
@@ -384,14 +404,26 @@ export function understandRequest(raw: string): Understanding {
 
   let bestType: RobotType | null = null;
   let bestScore = 0;
+  const typeHits = new Set<RobotType>();
   for (const [type, words] of TYPE_KEYWORDS) {
     const hits = containsAny(text, words);
+    if (hits.length) typeHits.add(type);
     // Longer phrases are stronger evidence than single short words.
     const score = hits.reduce((sum, w) => sum + Math.min(3, 1 + w.split(' ').length * 0.5), 0);
     if (score > bestScore) {
       bestScore = score;
       bestType = type;
       matched.splice(0, matched.length, ...hits);
+    }
+  }
+
+  // "Sumo robot I drive from my phone" is a sumo robot with phone control:
+  // the phone phrase describes control, the archetype describes the robot.
+  if (bestType === 'rc_car') {
+    const strong = [...typeHits].find((t) => t !== 'rc_car' && !WEAK_TYPES.includes(t));
+    if (strong) {
+      bestType = strong;
+      bestScore = Math.max(bestScore, 2);
     }
   }
 
@@ -431,15 +463,24 @@ export function understandRequest(raw: string): Understanding {
     ...FUNCTIONS.filter((f) => containsAny(text, f.words).length > 0),
     ...namedRoles.filter((r) => !FUNCTIONS.some((f) => f.role === r && containsAny(text, f.words).length > 0)).map((r) => ({ role: r, words: [], ar: r, en: r }) as ProjectFunction),
   ];
+  const genericParts = GENERIC_PARTS.filter((g) => containsAny(text, g.words).length > 0).map((g) => g.part);
+  for (const g of genericParts) if (!named.unknown.includes(g)) named.unknown.push(g);
   const deviceWords = containsAny(text, DEVICE_WORDS).length > 0;
-  const outOfScope = refused || (!mentionsRobot && !functions.length && !deviceWords && containsAny(text, NOT_ROBOT).length > 0);
+  const greeting = containsAny(text, GREETINGS).length > 0 && text.split(' ').length <= 3;
+  // Nothing in the request points at electronics at all (a recipe, a football
+  // question): out of scope rather than a question about the project.
+  const noElectronics = !bluetooth && !wifi && !mentionsRobot && !moves && !functions.length && !deviceWords && !named.named.length && !named.unknown.length && !bestType && !mentionsCar && !greeting && !containsAny(text, ['بدي', 'ابغى', 'اريد', 'i want', 'i need', 'make', 'build', 'اعمل', 'اصمم']).length;
+  const outOfScope = refused || noElectronics || (!mentionsRobot && !functions.length && !deviceWords && containsAny(text, NOT_ROBOT).length > 0);
 
   // A project that does not drive around: built from its functions instead of
   // a robot archetype. A weak robot match ("fire", "from the phone") gives way
   // when the request names functions and never mentions a robot or motion.
   // A car can be the thing a device is for (tracker, parking sensor, car alarm), not the robot itself.
-  const forCar = mentionsCar && !bluetooth && (functions.some((f) => ['gps', 'gsm'].includes(f.role)) || containsAny(text, ['ركن', 'حساس ركن', 'بارك', 'انذار السياره', 'parking', 'car alarm', 'car tracker']).length > 0);
-  const isDevice = !refused && (functions.length > 0 || named.unknown.length > 0) && !mentionsRobot && !moves && (!mentionsCar || forCar) && (!bestType || (WEAK_TYPES.includes(bestType) && bestScore < 3) || forCar);
+  const controlled = containsAny(text, ['بتتحكم', 'تتحكم', 'تحكم', 'ريموت', 'control', 'controlled', 'remote']).length > 0;
+  const forCar = mentionsCar && !bluetooth && !controlled && !moves && (functions.length > 0 || containsAny(text, ['ركن', 'حساس ركن', 'بارك', 'انذار السياره', 'parking', 'car alarm', 'car tracker']).length > 0);
+  // Things that move but stay in place (a sun tracker on servos) are devices.
+  const stationary = containsAny(text, ['متتبع شمس', 'متتبع الشمس', 'solar tracker', 'sun tracker']).length > 0;
+  const isDevice = !refused && (functions.length > 0 || named.unknown.length > 0) && !mentionsRobot && !moves && (!mentionsCar || forCar) && (!bestType || (WEAK_TYPES.includes(bestType) && (bestScore < 3 || (bestType === 'rc_car' && !mentionsCar))) || forCar || stationary);
   if (isDevice) {
     bestType = 'smart_device';
     bestScore = Math.max(bestScore, 2);
@@ -449,16 +490,31 @@ export function understandRequest(raw: string): Understanding {
   // takes every function as a part.
   const extra: Array<{ role: string; ar: string; en: string }> = isDevice
     ? functions.map((f) => ({ role: f.role, ar: f.ar, en: f.en }))
-    : CAPABILITIES.filter((c) => containsAny(text, c.words).length > 0);
+    : [
+        ...CAPABILITIES.filter((c) => containsAny(text, c.words).length > 0),
+        ...functions.filter((f) => ROBOT_FUNCTIONS.includes(f.role) && !CAPABILITIES.some((c) => c.role === f.role)).map((f) => ({ role: f.role, ar: f.ar, en: f.en })),
+      ];
 
   // A robot we have no archetype for: start from a general wheeled base and
   // say so, instead of asking the owner to classify it.
-  if (!bestType && !outOfScope && (mentionsRobot || moves || extra.length) && (moves || extra.length)) {
+  const budgetGiven = extractBudget(raw) !== null;
+  if (!bestType && !outOfScope && (mentionsRobot || moves || extra.length) && (moves || extra.length || (mentionsRobot && budgetGiven))) {
     bestType = 'custom';
     bestScore = 1;
     matched.push(...extra.map((e) => e.role), ...(moves ? ['moves'] : []));
     assumptions_ar.push('ما في نوع جاهز مطابق، فبلّشت من قاعدة متحركة بعجلتين وحساس مسافة.');
     assumptions_en.push('No archetype matches exactly, so I started from a two-wheel mobile base with a distance sensor.');
+  }
+  const learning = containsAny(text, ['اتعلم', 'تعلم', 'مشروع اول', 'اول مشروع', 'مبتدئ', 'learn', 'learning', 'beginner', 'starter', 'first project']).length > 0;
+  if (!bestType && !outOfScope && learning && !extra.length) {
+    bestType = 'smart_device';
+    bestScore = 1;
+    for (const role of ['led', 'button', 'buzzer', 'light_sensor']) {
+      const f = FUNCTIONS.find((x) => x.role === role)!;
+      extra.push({ role, ar: f.ar, en: f.en });
+    }
+    assumptions_ar.push('مشروع أول للتعلم: ليدات وزر وبازر وحساس ضوء، كل وحدة بتعلمك إشي جديد.');
+    assumptions_en.push('A first learning project: LEDs, a button, a buzzer and a light sensor, each teaching one new thing.');
   }
   for (const e of extra) {
     assumptions_ar.push(`أضفت ${e.ar} لأن الطلب بيحكي عنها.`);
@@ -509,7 +565,7 @@ export function understandRequest(raw: string): Understanding {
     out_of_scope: outOfScope,
     preferred_models,
     named_models: partNumbersIn(raw).named,
-    unknown_parts: partNumbersIn(raw).unknown,
+    unknown_parts: named.unknown,
     portable,
     mains,
     refused,

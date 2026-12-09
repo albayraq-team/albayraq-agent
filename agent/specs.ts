@@ -93,6 +93,7 @@ export const REGULATORS: Record<string, RegulatorSpec> = {
   'LM2596-5V': { out_v: 5, max_a: 3, min_in_v: 6.5, max_in_v: 40 },
   MP1584: { out_v: 5, max_a: 2.5, min_in_v: 6, max_in_v: 28 },
   'UBEC-5V-5A': { out_v: 5, max_a: 5, min_in_v: 5.5, max_in_v: 26 },
+  'BEC-20A': { out_v: 5, max_a: 20, min_in_v: 6, max_in_v: 50 },
   'DC-DC-12V-10A': { out_v: 12, max_a: 10, min_in_v: 14, max_in_v: 40 },
 };
 

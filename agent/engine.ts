@@ -460,7 +460,7 @@ export function runChecks(items: QuoteItem[], budgetJod: number, totalJod: numbe
         title_ar: 'خط الـ 5 فولت محمّل زيادة',
         detail_en: `Estimated peak ${fmt(load)} A vs ${regItem.name} ${reg.max_a} A.`,
         detail_ar: `الذروة المتوقعة ${fmt(load)} أمبير مقابل ${reg.max_a} أمبير لـ ${regItem.name}.`,
-        fix: { action: 'swap', role: 'regulator', to_model: 'UBEC-5V-5A', auto: true },
+        fix: { action: 'swap', role: 'regulator', to_model: load > 5 ? 'BEC-20A' : 'UBEC-5V-5A', auto: true },
       });
     } else {
       checks.push({

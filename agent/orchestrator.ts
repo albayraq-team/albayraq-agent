@@ -27,7 +27,7 @@ import { buildWiring, runChecks, type Check, type QuoteItem, type Wiring } from 
 import { wiringGuide, type NumberedWire, type WiringStep } from './wiringview.ts';
 import { DEFAULT_AGENT_STORES, LIVE_STORES, pickOffer, searchPart } from './stores.ts';
 import { CONTROLLERS, PERIPHERALS, guessSpec } from './specs.ts';
-import { ALARM_SENSORS, FUNCTIONS, NOT_ELECTRONICS_AR, NOT_ELECTRONICS_EN, OUTPUT_ROLES, REFUSED_AR, REFUSED_EN, understandRequest, type Understanding } from './understand.ts';
+import { ALARM_SENSORS, FUNCTIONS, MEASURE_SENSORS, NOT_ELECTRONICS_AR, NOT_ELECTRONICS_EN, OUTPUT_ROLES, REFUSED_AR, REFUSED_EN, understandRequest, type Understanding } from './understand.ts';
 
 export type RunStatus = 'needs_input' | 'awaiting_approval' | 'approved' | 'rejected';
 
@@ -972,6 +972,12 @@ function deviceRolesFor(u: Understanding): Array<{ role: string; quantity: numbe
     u.assumptions_ar.push('ما حددت كيف بدك ينبّه، فأضفت جرس إنذار (بازر).');
     u.assumptions_en.push('No alert was named, so I added an alarm buzzer.');
   }
+  // A reading nobody can see is useless: show it on a screen.
+  if ([...roles].some((r) => MEASURE_SENSORS.includes(r)) && ![...roles].some((r) => OUTPUT_ROLES.includes(r) && r !== 'relay') && !phone && !roles.has('sd_card')) {
+    roles.add('display');
+    u.assumptions_ar.push('ما حددت وين بدك تشوف القراءة، فأضفت شاشة صغيرة.');
+    u.assumptions_en.push('No place to read the value was named, so I added a small screen.');
+  }
   return [...roles].map((role) => ({ role, quantity: 1 }));
 }
 
@@ -1043,6 +1049,13 @@ const squashName = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, '');
  * as unverified because module versions differ between sellers.
  */
 const KNOWN_OUTSIDE: Record<string, { iface: string; supply_v: number; price: number; purpose: string }> = {
+  ANEMOMETER: { iface: 'digital_in', supply_v: 5, price: 18, purpose: 'wind speed, one pulse per turn' },
+  FLEXSENSOR: { iface: 'analog', supply_v: 5, price: 6, purpose: 'bend sensor, with a 10 kΩ divider resistor' },
+  REEDSWITCH: { iface: 'digital_in', supply_v: 5, price: 1, purpose: 'door open/closed switch with magnet' },
+  HALLSENSOR: { iface: 'digital_in', supply_v: 5, price: 1, purpose: 'hall-effect sensor, counts turns with a magnet' },
+  BARCODESCANNER: { iface: 'uart', supply_v: 5, price: 25, purpose: 'barcode / QR scanner module' },
+  VOICERECOGNITION: { iface: 'uart', supply_v: 5, price: 15, purpose: 'offline voice command module' },
+  LASERMODULE: { iface: 'digital_out', supply_v: 5, price: 1, purpose: 'laser pointer module (pair with a light sensor)' },
   SCD30: { iface: 'i2c', supply_v: 5, price: 45, purpose: 'CO2 sensor' },
   SCD40: { iface: 'i2c', supply_v: 3.3, price: 30, purpose: 'CO2 sensor' },
   SCD41: { iface: 'i2c', supply_v: 3.3, price: 35, purpose: 'CO2 sensor' },
