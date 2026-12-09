@@ -60,16 +60,20 @@ Paste any of these into the live site:
 | # | Request | What happens |
 |:-:|---|---|
 | 1 | `بدي روبوت متبع خط بأقل من 60 دينار` | ⭐ The main case above |
-| 2 | `روبوت بيبعد عن الحيطان لمشروع تخرج` | No budget given → the agent **asks** first. Answer `45` |
+| 2 | `روبوت بيبعد عن الحيطان لمشروع تخرج` | No budget given → the agent **assumes a typical one** (45 JD), says so, and offers a box to re-quote with your own number |
 | 3 | `بدي سيارة بتتحكم فيها من التلفون، ميزانيتي 40` | Adds Bluetooth and **swaps the battery** because the first one couldn't power the board |
 | 4 | `I need a robot that waters my plants, budget 70 JD` | A type it has never seen → mobile robot **with a water pump** |
 | 5 | `بدي مشروع حساس غاز بيطلق انذار، ميزانيتي 25 دينار` | Not a robot: an **electronics project** (gas sensor + alarm, Arduino Uno, 5 V adapter) with its own code that sounds the alarm |
 | 6 | `باب بيفتح ببصمة بـ 45 دينار` | Fingerprint sensor, **12 V lock through a relay**, 12 V adapter and a 5 V buck: the agent adds what the lock depends on |
-| 7 | `محطة طقس بتبعت القراءات على التلفون بحدود 35 دينار` | Picks an **ESP32** for Wi-Fi; the code serves a page you open on the phone |
-| 8 | `بدي لابتوب للجامعة بـ 500 دينار` · `بدي جهاز تشويش على الشبكة` | Not an electronics project → asks what to build · harmful device → declined |
+| 7 | `محطة طقس بتبعت القراءات على التلفون بحدود 35 دينار` | Picks an **ESP32** because Wi-Fi is built into it (no extra part); the code serves a page you open on the phone |
+| 7b | `بدي مشروع حساس حرارة بشبك بلوتوث مع التلفون 20 دينار` | Bluetooth is a **board feature**: an ESP32 (cheaper than an Arduino + HC-05), and the code sends readings to any Bluetooth terminal app |
+| 8 | `بدي لابتوب للجامعة بـ 500 دينار` · `بدي جهاز تشويش على الشبكة` | Not something to build → says so · harmful device → declined (the only two cases where it does not build) |
+| 8b | `بدي احول دراجتي لكهربائية 300 دينار` · `جهاز بيقيس سرعة الريح` · `بدي خلاط صغير بزر سرعات` | Parts outside the catalog join as **specs not verified** (hub-motor kit, anemometer); DC motors get a driver and button speed control |
 | 9 | Switch to **بدي أبني روبوت**, then `هدية لابني عمره 10 سنين، سيارة بيتحكم فيها من التلفون ب 40 دينار` | Reads *age 10, first build*: every part explained simply, plus a **Build guide** with safety notes |
 
 ➕ 15 more Jordanian-Arabic requests and 9 unusual inputs: [`agent/scenarios.json`](agent/scenarios.json)
+
+➕ **280 varied requests** (dialect, English, Arabic digits, odd projects, harmful and off-topic ones) with an automatic judge: [`agent/corpus.json`](agent/corpus.json), run with `tsx scripts/test-corpus.ts`. Three of its sets were written *before* looking at how the agent handles them, to measure honestly: the rules alone first got 65 %, 58 % and 50 % of them right; after fixing the general patterns (not the sentences) all 280 pass. With Gemini on, unseen requests are understood by the model first.
 
 ## 📋 Requirements · المتطلبات
 
@@ -148,10 +152,10 @@ Nothing breaks. Every outside call has a time limit and a fallback, and the quot
 | 🧩 **Any electronics project** | Robots, and also alarms, sensors, access control, smart home, IoT, health, farming and measurement: the request is split into **functions** (what it senses, how it tells you, what it switches) and each function gets a part from a catalog of **188 modules** with full electrical specs |
 | 🏷️ **Parts you name** | Name a model and the agent uses it: catalog models (`DHT22`, `ESP32`) are honoured; anything else (`SCD30`, `MLX90614`, `HC-12`) joins the quote as **specs not verified**, wired from a datasheet-based guess, flagged in the checks, the parts list and the report |
 | 🧾 **Parts list** | Prices, store links, and a *live* or *estimate* label on each part |
-| 🔍 **Checks** | Voltage, current, signal levels, pins, budget, and the fixes the agent made |
+| 🔍 **Checks** | Voltage, current, signal levels, pins, wireless features on the board, servo size for the frame, budget, and the fixes the agent made |
 | 🔌 **Wiring** | A picture of the real parts with numbered wires, plus a schematic |
-| 💻 **Code** | Starter code for the board, the libraries to install, and how to upload |
-| 🖨️ **Chassis, three ways** | A 3-D printable **STL**, a laser-cut **DXF** sheet (3 mm acrylic or plywood), and an editable **OpenSCAD** file, plus an image of the expected robot |
+| 💻 **Code** | Starter code for the board, the libraries to install, and how to upload. Every sketch generated for the corpus passes a compile check (`tsx scripts/test-firmware.ts`, 210 sketches across Uno, Nano, ESP32, Pico W and STM32) |
+| 🖨️ **Chassis, three ways** | A 3-D printable **STL**, a laser-cut **DXF** sheet (3 mm acrylic or plywood), and an editable **OpenSCAD** file, plus a sharp **2400 × 1600 picture** of the expected robot or box and an interactive 3-D view (WebGL, real depth, clean edges) |
 | 📦 **Enclosure for projects that stay in one place** | A printed box sized to the parts: boards on the floor, screen windows and sensor openings in the lid, distance sensors in the front wall, USB / DC and cable holes at the back, vents where sensors need air, four screw posts. Laser version: two plates on M3 spacers |
 | 📐 **Engineering check** | Every design is checked before you print: closed (watertight) mesh, fits a 220 × 220 mm printer (decks that are too long are split with a splice plate), holes clear of each other, weight and balance point, steepest ramp it can climb, top speed, sensor heights, and sumo class size. Board hole patterns and screw sizes (M2 / M2.5 / M3) come from the makers' drawings |
 | 🛠️ **Build guide** | Difficulty, time, tools, steps and safety, adapted to the builder |
@@ -162,7 +166,7 @@ Nothing breaks. Every outside call has a time limit and a fallback, and the quot
 ```mermaid
 flowchart LR
     A([📝 Request]) --> B[1 · Understand<br/>rules + Gemini]
-    B -->|missing info| Q{{❓ Ask the user}}
+    B -->|nothing to go on| Q{{❓ Ask the user}}
     Q --> B
     B --> C[2 · Plan systems<br/>and budget]
     C --> D[3 · Search stores<br/>Mouser API · FX API]
