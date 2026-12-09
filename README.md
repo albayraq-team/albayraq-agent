@@ -250,6 +250,7 @@ The AI model only helps **understand** requests. Prices, numbers and check resul
 | | |
 |---|---|
 | 📘 [Technical description](docs/TECHNICAL.md) · [PDF, 2 pages](docs/TECHNICAL.pdf) | Architecture, tools, AI model and why, human approval point, what was and wasn't built, monthly cost |
+| 📗 [الشرح التقني بالعربي · PDF، صفحتين](docs/TECHNICAL_AR.pdf) | نفس الشرح التقني باللغة العربية |
 | 🗃️ [Data source statement](docs/DATA.md) · [PDF, 1 page](docs/DATA.pdf) | Open and synthetic data only; the app collects no personal data |
 
 <p align="center"><sub>Built for RoboCraft 2.0.0 · IEEE RAS Jadara · SMB track</sub></p>
