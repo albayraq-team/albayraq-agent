@@ -84,6 +84,7 @@ export interface AgentRunView {
   robot_label: string | null;
   robot_name: string;
   budget_jod: number | null;
+  understanding?: { budget_assumed?: boolean };
   items: AgentItem[];
   /** Wireless features the project uses; they come with the controller. */
   features?: Array<'wifi' | 'bluetooth'>;
@@ -245,8 +246,8 @@ export const agentApi = {
   laserPreviewUrl(id: string, version = 0): string {
     return `/api/v1/agent/runs/${id}/preview/laser-sheet?v=${version}`;
   },
-  robotRenderUrl(id: string, version = 0): string {
-    return `/api/v1/agent/runs/${id}/preview/robot-render?v=${version}`;
+  robotRenderUrl(id: string, version = 0, size: 'full' | 'preview' = 'full'): string {
+    return `/api/v1/agent/runs/${id}/preview/robot-render?v=${version}${size === 'preview' ? '&size=preview' : ''}`;
   },
   wiringPreviewUrl(id: string, kind: 'wiring-svg' | 'wiring-picture' = 'wiring-svg'): string {
     return `/api/v1/agent/runs/${id}/preview/${kind}`;

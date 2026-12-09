@@ -18,13 +18,13 @@ interface RenderOptions {
 const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
-export function renderAssemblySvg(design: MechanicalDesign, opts: RenderOptions = {}, cacheKey?: string): string {
+export function renderAssemblySvg(design: MechanicalDesign, opts: RenderOptions = {}): string {
   const W = opts.width ?? 1200;
   const H = opts.height ?? 800;
   const top = opts.title ? 110 : 40;
   // The picture itself comes from the depth-buffer renderer at 2x the SVG
   // size (sharp on high-density screens); the SVG only adds the text.
-  const png = renderAssemblyPng(design, { width: W * 2, height: H * 2, yaw: opts.yaw, pitch: opts.pitch, printedOnly: opts.printedOnly, top: top * 2 }, cacheKey);
+  const png = renderAssemblyPng(design, { width: W * 2, height: H * 2, yaw: opts.yaw, pitch: opts.pitch, printedOnly: opts.printedOnly, top: top * 2 });
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Helvetica, Arial, sans-serif">
 <image width="${W}" height="${H}" href="data:image/png;base64,${png.toString('base64')}" xlink:href="data:image/png;base64,${png.toString('base64')}"/>

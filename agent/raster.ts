@@ -72,11 +72,13 @@ export function encodePng(w: number, h: number, rgba: Uint8Array): Buffer {
   ]);
 }
 
-const cache = new Map<string, Buffer>();
+// One design object per generated design, so the picture cache follows it.
+const cache = new WeakMap<object, Map<string, Buffer>>();
 
-export function renderAssemblyPng(design: MechanicalDesign, opts: RasterOptions = {}, cacheKey?: string): Buffer {
-  const key = cacheKey ? `${cacheKey}|${JSON.stringify(opts)}` : '';
-  if (key && cache.has(key)) return cache.get(key)!;
+export function renderAssemblyPng(design: MechanicalDesign, opts: RasterOptions = {}): Buffer {
+  const key = JSON.stringify(opts);
+  const hit = cache.get(design)?.get(key);
+  if (hit) return hit;
   const W = opts.width ?? 1600;
   const H = opts.height ?? 1060;
   const S = 2; // supersampling factor
@@ -236,9 +238,7 @@ export function renderAssemblyPng(design: MechanicalDesign, opts: RasterOptions 
     out[o + 3] = Math.round(aa / n);
   }
   const png = encodePng(W, H, out);
-  if (key) {
-    if (cache.size > 40) cache.delete(cache.keys().next().value!);
-    cache.set(key, png);
-  }
+  if (!cache.has(design)) cache.set(design, new Map());
+  cache.get(design)!.set(key, png);
   return png;
 }

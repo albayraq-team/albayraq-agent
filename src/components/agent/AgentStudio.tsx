@@ -400,6 +400,7 @@ export function AgentStudio() {
   const shopLink = useShopLink();
   const [message, setMessage] = useState('');
   const [answer, setAnswer] = useState('');
+  const [newBudget, setNewBudget] = useState('');
   const [run, setRun] = useState<AgentRunView | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -642,7 +643,7 @@ export function AgentStudio() {
           <div className="glass-card fade-up grid overflow-hidden rounded-3xl lg:grid-cols-[1.15fr_1fr]">
             <div className="relative min-h-[240px] bg-gradient-to-br from-[#3a1626] to-[#140509]">
               {run.mechanical ? (
-                <img src={agentApi.robotRenderUrl(run.id, run.trace.length)} alt="" className="h-full w-full object-cover" />
+                <img src={agentApi.robotRenderUrl(run.id, run.trace.length, 'preview')} alt="" className="h-full w-full object-cover" />
               ) : (
                 <div className="grid h-full place-items-center text-faint"><Bot className="size-16" /></div>
               )}
@@ -673,6 +674,21 @@ export function AgentStudio() {
                 </button>
               </div>
               <BudgetBar total={run.totals.parts_jod} budget={run.budget_jod ?? 0} ar={ar} />
+              {run.status === 'awaiting_approval' ? (
+                <form
+                  className="mt-2 flex items-center gap-2 text-[11px] text-faint"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const v = Number(newBudget);
+                    if (v > 0) startLive((onStep) => agentApi.answerStream(run.id, String(Math.round(v)), onStep));
+                  }}
+                >
+                  <span>{run.understanding?.budget_assumed ? (ar ? 'ميزانية مفترضة، غيّرها:' : 'Assumed budget, change it:') : ar ? 'غيّر الميزانية:' : 'Change the budget:'}</span>
+                  <input dir="ltr" inputMode="numeric" value={newBudget} onChange={(e) => setNewBudget(e.target.value.replace(/[^\d]/g, ''))} placeholder={String(run.budget_jod ?? '')} className="w-16 rounded border border-white/15 bg-black/20 px-2 py-0.5 text-ink" />
+                  <span>JD</span>
+                  <button type="submit" disabled={busy || !newBudget} className="rounded border border-white/15 px-2 py-0.5 text-muted hover:text-ink disabled:opacity-40 cursor-pointer">{ar ? 'أعد الحساب' : 'Re-quote'}</button>
+                </form>
+              ) : null}
               {mode === 'shop' && run.shop && (run.shop.labor_jod || run.shop.margin_pct) ? (
                 <div className="flex items-center justify-between rounded-xl border border-signal/25 bg-signal/[0.06] px-4 py-2.5 text-sm">
                   <span className="text-muted">{ar ? 'السعر للزبون' : 'Customer price'}{run.shop.customer_name ? ` · ${run.shop.customer_name}` : ''}</span>

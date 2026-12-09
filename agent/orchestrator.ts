@@ -27,6 +27,7 @@ import { buildWiring, runChecks, type Check, type QuoteItem, type Wiring } from 
 import { wiringGuide, type NumberedWire, type WiringStep } from './wiringview.ts';
 import { DEFAULT_AGENT_STORES, LIVE_STORES, pickOffer, searchPart } from './stores.ts';
 import { CONTROLLERS, PERIPHERALS, guessSpec } from './specs.ts';
+import { renderAssemblyPng } from './raster.ts';
 import { ALARM_SENSORS, FUNCTIONS, MEASURE_SENSORS, NOT_ELECTRONICS_AR, NOT_ELECTRONICS_EN, OUTPUT_ROLES, REFUSED_AR, REFUSED_EN, understandRequest, type Understanding } from './understand.ts';
 
 export type RunStatus = 'needs_input' | 'awaiting_approval' | 'approved' | 'rejected';
@@ -526,8 +527,8 @@ function summarize(run: AgentRun) {
   const warns = run.checks.filter((c) => c.status === 'warn');
   const over = run.totals.parts_jod > (run.budget_jod ?? 0);
   const partCount = run.items.filter((i) => !i.virtual).length;
-  run.summary_ar = `${run.robot_type === 'smart_device' && run.robot_label ? run.robot_label : robotLabel(run.robot_type, 'ar')}: ${partCount} قطعة بمجموع ${run.totals.parts_jod.toFixed(2)} دينار من ميزانية ${run.budget_jod} دينار${over ? ' — أعلى من الميزانية' : ''}. ${run.totals.live_priced ? `${run.totals.live_priced} أسعار مباشرة من المتاجر و${run.totals.estimated} تقديرية.` : 'الأسعار تقديرية على مستوى المتاجر المحلية، مع رابط لكل قطعة.'} الفحوصات: ${run.checks.length - fails.length - warns.length} ناجحة، ${warns.length} تنبيه، ${fails.length} فشل. ${run.mode === 'maker' ? 'راجع القائمة واعتمدها قبل ما تنزّل الملفات.' : 'بانتظار موافقة صاحب المحل قبل أي تصدير.'}`;
-  run.summary_en = `${run.robot_type === 'smart_device' ? run.robot_name : run.robot_label}: ${partCount} parts, ${run.totals.parts_jod.toFixed(2)} JD of a ${run.budget_jod} JD budget${over ? ' (over budget)' : ''}. ${run.totals.live_priced ? `${run.totals.live_priced} live prices, ${run.totals.estimated} estimates.` : 'Prices are local-store estimates, with a link for each part.'} Checks: ${run.checks.length - fails.length - warns.length} pass, ${warns.length} warnings, ${fails.length} failures. ${run.mode === 'maker' ? 'Review the list and approve it before downloading the files.' : "Waiting for the owner's approval before any export."}`;
+  run.summary_ar = `${run.robot_type === 'smart_device' && run.robot_label ? run.robot_label : robotLabel(run.robot_type, 'ar')}: ${partCount} قطعة بمجموع ${run.totals.parts_jod.toFixed(2)} دينار من ميزانية ${run.budget_jod} دينار${run.understanding?.budget_assumed ? ' (ميزانية مفترضة لأنك ما حددت، بتقدر تغيّرها)' : ''}${over ? ' — أعلى من الميزانية' : ''}. ${run.totals.live_priced ? `${run.totals.live_priced} أسعار مباشرة من المتاجر و${run.totals.estimated} تقديرية.` : 'الأسعار تقديرية على مستوى المتاجر المحلية، مع رابط لكل قطعة.'} الفحوصات: ${run.checks.length - fails.length - warns.length} ناجحة، ${warns.length} تنبيه، ${fails.length} فشل. ${run.mode === 'maker' ? 'راجع القائمة واعتمدها قبل ما تنزّل الملفات.' : 'بانتظار موافقة صاحب المحل قبل أي تصدير.'}`;
+  run.summary_en = `${run.robot_type === 'smart_device' ? run.robot_name : run.robot_label}: ${partCount} parts, ${run.totals.parts_jod.toFixed(2)} JD of a ${run.budget_jod} JD budget${run.understanding?.budget_assumed ? ' (assumed, since none was given; you can change it)' : ''}${over ? ' (over budget)' : ''}. ${run.totals.live_priced ? `${run.totals.live_priced} live prices, ${run.totals.estimated} estimates.` : 'Prices are local-store estimates, with a link for each part.'} Checks: ${run.checks.length - fails.length - warns.length} pass, ${warns.length} warnings, ${fails.length} failures. ${run.mode === 'maker' ? 'Review the list and approve it before downloading the files.' : "Waiting for the owner's approval before any export."}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -708,6 +709,15 @@ function designOutputs(run: AgentRun) {
   if (run.robot_type) {
     const design = designMechanical(run.robot_type, run.items, run.robot_name);
     designs.set(run.id, design);
+    // Draw the quote's preview picture in the background so it is ready when
+    // the page asks for it.
+    setTimeout(() => {
+      try {
+        renderAssemblyPng(design, { width: 1200, height: 800 });
+      } catch {
+        /* drawn on request instead */
+      }
+    }, 0);
     run.mechanical = {
       family: design.family,
       plate: design.plate,
@@ -1431,7 +1441,8 @@ export async function startRun(options: StartOptions): Promise<AgentRun> {
 /** The owner answers the agent's clarifying question; the agent re-plans. */
 export async function answerRun(id: string, message: string, budget_jod?: number | null, onStep?: (s: TraceStep) => void): Promise<AgentRun | null> {
   const run = runs.get(id);
-  if (!run || run.status !== 'needs_input') return run ?? null;
+  const newBudget = run?.status === 'awaiting_approval' && /^\s*[\d٠-٩]+(\.\d+)?\s*$/.test(message);
+  if (!run || (run.status !== 'needs_input' && !newBudget)) return run ?? null;
   if (onStep) listeners.set(run.id, onStep);
   run.messages.push({ from: 'owner', text: message, at: new Date().toISOString() });
   // A bare number answers the budget question.

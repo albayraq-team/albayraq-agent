@@ -1509,7 +1509,7 @@ async function startServer() {
   app.get('/api/v1/agent/runs/:id/preview/robot-render', (req, res) => {
     const run = getRun(req.params.id);
     if (!run) return res.status(404).json({ detail: 'Run not found' });
-    const png = robotRenderPng(run);
+    const png = robotRenderPng(run, req.query.size === 'preview' ? 'preview' : 'full');
     if (!png) return res.status(404).json({ detail: 'No mechanical design for this run' });
     res.setHeader('Content-Type', 'image/png');
     res.setHeader('Cache-Control', 'private, max-age=300');
@@ -1536,8 +1536,10 @@ async function startServer() {
   app.post('/api/v1/agent/runs/:id/answer', async (req, res) => {
     const run = getRun(req.params.id);
     if (!run) return res.status(404).json({ detail: 'Run not found' });
-    if (run.status !== 'needs_input') return res.status(409).json({ detail: 'This run is not waiting for an answer.' });
     const message = String(req.body?.message ?? '').trim();
+    // A new budget can also be given for a quote waiting for approval.
+    const newBudget = run.status === 'awaiting_approval' && /^\s*[\d٠-٩]+(\.\d+)?\s*$/.test(message);
+    if (run.status !== 'needs_input' && !newBudget) return res.status(409).json({ detail: 'This run is not waiting for an answer.' });
     if (!message) return res.status(400).json({ detail: 'Write an answer first.' });
     const budget = Number(req.body?.budget_jod) > 0 ? Number(req.body.budget_jod) : null;
     if (req.query.stream) return streamRun(req, res, (onStep) => answerRun(run.id, message, budget, onStep as never));
