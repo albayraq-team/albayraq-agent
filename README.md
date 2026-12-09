@@ -15,6 +15,7 @@
   <img src="https://img.shields.io/badge/Express-000000?logo=express&logoColor=white" alt="Express">
   <img src="https://img.shields.io/badge/Tailwind%204-06B6D4?logo=tailwindcss&logoColor=white" alt="Tailwind 4">
   <img src="https://img.shields.io/badge/Gemini%203.5%20Flash--Lite-8E75B2?logo=googlegemini&logoColor=white" alt="Gemini">
+  <img src="https://img.shields.io/badge/Groq%20Llama%203.3%2070B-F55036" alt="Groq">
   <img src="https://img.shields.io/badge/Mouser%20API-0A4D8C" alt="Mouser API">
   <img src="https://img.shields.io/badge/Render-46E3B7?logo=render&logoColor=black" alt="Render">
 </p>
@@ -182,7 +183,7 @@ Nothing breaks. Every outside call has a time limit and a fallback, and the quot
 
 ```mermaid
 flowchart LR
-    A([📝 Request]) --> B[1 · Understand<br/>rules + Gemini]
+    A([📝 Request]) --> B[1 · Understand<br/>rules + Gemini<br/>Groq as backup]
     B -->|no budget or nothing to go on| Q{{❓ Ask the user}}
     Q --> B
     B --> C[2 · Plan systems<br/>and budget]
@@ -204,7 +205,7 @@ flowchart LR
     class J done;
 ```
 
-The AI model only helps **understand** requests. Prices, numbers and check results come from fixed rules, so the same request always gives the same, checkable answer.
+Two AI models help **understand** requests: **Gemini 3.5 Flash-Lite** first, and **Groq (Llama 3.3 70B)** whenever Gemini is down or busy, so quoting never stops. The models only help understand. Prices, numbers and check results come from fixed rules, so the same request always gives the same, checkable answer.
 
 ## 🗂️ Project map
 

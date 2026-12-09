@@ -47,15 +47,19 @@ Two users share the same agent: a **shop owner** quoting a customer (main user, 
 Every external call has a timeout and a fallback, so a failing service never stops a quote; the
 trace and the parts list say which prices are live and which are estimates.
 
-## 3. LLM and why
+## 3. Language models and why
 
 **Model:** Google **Gemini 3.5 Flash-Lite** (`gemini-3.5-flash-lite`), used for request intake with a
 strict JSON schema and temperature 0. If Google retires a model name, the agent falls back through a
 short list of current Flash models and uses the first that answers (`GEMINI_MODEL` overrides it).
 
+**Second model:** **Groq** running **Llama 3.3 70B** (`llama-3.3-70b-versatile`), called through its
+OpenAI-compatible API when Gemini fails, times out or hits its rate limit, with the same prompt and JSON check.
+
 **Why:** it reads Jordanian Arabic and mixed Arabic/English well; it supports schema-constrained JSON,
 so its output can only be one of our robot types and part roles; it is the fastest and cheapest current Gemini model, which suits a short classification step;
-it has a free tier for the prototype. **The LLM never sets prices, numbers
+it has a free tier for the prototype. **Groq** answers in well under a second, has a free tier,
+and its OpenAI-compatible API lets a shop switch provider by changing one setting; two companies means one outage never stops quoting. **The LLM never sets prices, numbers
 or pass/fail results** — the deterministic engine does, so quotes are repeatable and checkable.
 The LLM's job is understanding requests the rules have not seen (e.g. "a robot that feeds my cat
 while I'm away" → delivery robot + servo; "a robot that waters my plants" → mobile base + pump), refusing out-of-scope requests, and filling a missing budget only
@@ -101,6 +105,7 @@ orders, pays or contacts anyone.
 |---|---|---|
 | Hosting (Render) | JD 0 (free plan, sleeps when idle) | ≈ JD 5 (Starter instance, always on, USD 7) |
 | Gemini 3.5 Flash-Lite | JD 0 (free tier) | ≈ JD 0.4 per 1,000 quotes (≈ 700 input + 150 output tokens each; USD 0.30 / 2.50 per million tokens) |
+| Groq Llama 3.3 70B (backup only) | JD 0 (free tier) | ≈ JD 0.4 per 1,000 quotes it handles (USD 0.59 / 0.79 per million tokens); used only when Gemini is down |
 | Mouser API, exchange-rate API | JD 0 | JD 0 (free) |
 | **Total** | **JD 0** | **≈ JD 5–6 per month** |
 
