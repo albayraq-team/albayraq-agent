@@ -144,3 +144,42 @@ export const ROLE_HELP: Record<string, { ar: string; en: string }> = {
   weapon: { ar: 'سلاح الروبوت القتالي (دوّار أو قلّاب).', en: 'The combat robot weapon (spinner or flipper).' },
   armor: { ar: 'دروع لحماية الروبوت.', en: 'Armour to protect the robot.' },
 };
+
+/**
+ * Arabic for the agent's notes on a part (the engine writes them in English).
+ * Each rule matches one kind of note; unknown notes stay in English.
+ */
+const REASON_AR: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
+  [/^Easiest board to wire and program for this project$/, () => 'أسهل لوحة توصيلاً وبرمجةً لهالمشروع'],
+  [/^(Wi-Fi and Bluetooth|Wi-Fi|Bluetooth) (?:are|is) built into the (.+?), so no extra module is needed(; it also has the two hardware UARTs the serial modules need)?$/, (m) => `${m[1] === 'Wi-Fi' ? 'الواي فاي' : m[1] === 'Bluetooth' ? 'البلوتوث' : 'الواي فاي والبلوتوث'} مدمج بلوحة ${m[2]}، فما بدنا قطعة إضافية${m[3] ? '، وفيها منفذين UART للقطع التسلسلية' : ''}`],
+  [/^Wi-Fi and Bluetooth are built in$/, () => 'الواي فاي والبلوتوث مدمجين باللوحة'],
+  [/^Two serial modules need two hardware UARTs$/, () => 'قطعتين تسلسليتين بدهم منفذين UART'],
+  [/^Plugged-in project: 5 V adapter$/, () => 'مشروع ثابت: أدابتر 5 فولت'],
+  [/^Handheld project: rechargeable battery$/, () => 'مشروع محمول: بطارية بتنشحن'],
+  [/^Solar project: the panel charges an 18650 that runs the board day and night$/, () => 'مشروع شمسي: اللوح بيشحن بطارية 18650 بتشغّل اللوحة ليل ونهار'],
+  [/^The 12 V load needs a 12 V supply$/, () => 'الحمل 12 فولت فبدو مصدر 12 فولت'],
+  [/^Steps 12 V down to 5 V for the board$/, () => 'بينزّل الـ12 فولت لـ5 فولت للوحة'],
+  [/^Capacitive probe does not corrode like the resistive one$/, () => 'الحساس السعوي ما بيصدّي زي العادي'],
+  [/^4G module: 5 V supply and works on current networks$/, () => 'موديول 4G: بيشتغل على 5 فولت وعلى الشبكات الحالية'],
+  [/^Room temperature and humidity \(the DS18B20 is a probe for liquids\)$/, () => 'حرارة ورطوبة الغرفة (الـDS18B20 للسوائل)'],
+  [/^Runs the motor from 5 V with little voltage loss$/, () => 'بيشغّل الماتور على 5 فولت بخسارة قليلة'],
+  [/^Measures the panel's voltage and current to the milliamp$/, () => 'بيقيس فولت وتيار اللوح بدقة الملي أمبير'],
+  [/^Light enough panel: a metal-gear micro servo turns it$/, () => 'اللوح خفيف، سيرفو صغير بتروس معدن بيلفّه'],
+  [/^A (\d+) W panel was asked for$/, (m) => `طلبت لوح ${m[1]} واط`],
+  [/^A 20 W panel weighs about 1\.5 kg/, () => 'لوح 20 واط وزنه حوالي كيلو ونص، بدو سيرفو قوي وقاعدة موزونة'],
+  [/^Named in the request; not in the verified catalog$/, () => 'مذكورة بالطلب، ومش من الكتالوج المؤكد'],
+  [/^Named in the request(.*)$/, (m) => `مذكورة بالطلب${m[1].replace(/; replaces (.+)$/, '، وبتحل محل $1')}`],
+  [/^Request implies (.+)$/, (m) => `الطلب بدو ${m[1]}`],
+  [/^Downgraded from (.+) to fit the (\d+(?:\.\d+)?) JD budget$/, (m) => `بدل ${m[1]} عشان يزبط على ميزانية ${m[2]} دينار`],
+  [/^Swapped in for (.+?): (.+)$/, (m) => `بدل ${m[1]}: ${m[2]}`],
+  [/^(Your board|.+) has no Bluetooth, so this module adds it$/, (m) => `${m[1] === 'Your board' ? 'لوحتك' : m[1]} ما فيها بلوتوث، فهاي القطعة بتضيفه`],
+  [/^Customer asked for phone control$/, () => 'الزبون طلب تحكم من التلفون'],
+];
+export function agentNote(text: string, lang: 'ar' | 'en'): string {
+  if (lang === 'en') return text;
+  for (const [re, fn] of REASON_AR) {
+    const m = text.match(re);
+    if (m) return fn(m);
+  }
+  return text;
+}

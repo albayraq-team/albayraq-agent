@@ -246,6 +246,9 @@ export const agentApi = {
   laserPreviewUrl(id: string, version = 0): string {
     return `/api/v1/agent/runs/${id}/preview/laser-sheet?v=${version}`;
   },
+  partThumbUrl(id: string, itemId: string, version = 0): string {
+    return `/api/v1/agent/runs/${id}/parts/${encodeURIComponent(itemId)}/thumb.png?v=${version}`;
+  },
   robotRenderUrl(id: string, version = 0, size: 'full' | 'preview' = 'full'): string {
     return `/api/v1/agent/runs/${id}/preview/robot-render?v=${version}${size === 'preview' ? '&size=preview' : ''}`;
   },

@@ -77,9 +77,11 @@ export function wiringGuide(wiring: Wiring): { wires: NumberedWire[]; steps: Wir
     tip_ar: 'قبل ما توصل أي إشي ثاني: وصّل البطارية على المنظم، وظبّط مخرجه على 5.00 فولت بالملتيميتر.',
     tip_en: 'Before anything else: connect the battery to the regulator and set its output to 5.00 V with a multimeter.',
   });
+  const hasDriver = wires.some((w) => /^(DRV|ESC)\d/.test(w.to_ref) || /^(DRV|ESC)\d/.test(w.from_ref));
+  const hasWheels = wires.some((w) => w.kind === 'motor');
   push({
-    title_ar: 'تغذية المتحكم والدرايفر',
-    title_en: 'Power to the controller and driver',
+    title_ar: hasDriver ? 'تغذية المتحكم والدرايفر' : 'تغذية اللوحة',
+    title_en: hasDriver ? 'Power to the controller and driver' : 'Power to the board',
     wires: ids((w) => (w.kind === 'power' || w.kind === 'ground') && !isRegOrBattery(w) && (/^(U|DRV|FC|ESC)\d/.test(w.to_ref) || /^(U|DRV|FC|ESC)\d/.test(w.from_ref)) && !/^(S|BTM|SV|PWM|RX|M)\d/.test(w.to_ref) && !/^(S|BTM|SV|PWM|RX)\d/.test(w.from_ref)),
     tip_ar: 'كل الأرضيات (GND) لازم تكون مشتركة. افحص ما في قصر بين 5V وGND قبل ما تشغّل.',
     tip_en: 'All grounds must be common. Check there is no short between 5V and GND before powering up.',
@@ -110,8 +112,8 @@ export function wiringGuide(wiring: Wiring): { wires: NumberedWire[]; steps: Wir
     title_ar: 'باقي التوصيلات',
     title_en: 'Remaining connections',
     wires: wires.filter((w) => !used.has(w.id)).map((w) => w.id),
-    tip_ar: 'راجع كل سلك مع الجدول قبل أول تشغيل، والعجلات مرفوعة عن الطاولة.',
-    tip_en: 'Check every wire against the table before the first power-up, with the wheels off the table.',
+    tip_ar: hasWheels ? 'راجع كل سلك مع الجدول قبل أول تشغيل، والعجلات مرفوعة عن الطاولة.' : 'راجع كل سلك مع الجدول قبل أول تشغيل.',
+    tip_en: hasWheels ? 'Check every wire against the table before the first power-up, with the wheels off the table.' : 'Check every wire against the table before the first power-up.',
   });
   return { wires, steps };
 }

@@ -49,7 +49,7 @@ import {
 import { Viewer3D, type ViewerPart } from '@/src/components/agent/Viewer3D';
 import { agentApi, type AgentCheck, type AgentRunView, type AgentStep, type ItemEdit } from '@/src/lib/agentApi';
 import { useLang } from '@/src/lib/i18n';
-import { ROLE_HELP, robotLabel, roleLabel } from '@/src/lib/labels';
+import { ROLE_HELP, agentNote, robotLabel, roleLabel } from '@/src/lib/labels';
 import { FlyingBird } from '@/src/components/brand/FlyingBird';
 import { useMode, useShopLink, useShopSettings, type Mode } from '@/src/lib/mode';
 import { cn } from '@/src/lib/utils';
@@ -643,7 +643,7 @@ export function AgentStudio() {
           <div className="glass-card fade-up grid overflow-hidden rounded-3xl lg:grid-cols-[1.15fr_1fr]">
             <div className="relative min-h-[240px] bg-gradient-to-br from-[#3a1626] to-[#140509]">
               {run.mechanical ? (
-                <LoadingImg src={agentApi.robotRenderUrl(run.id, run.trace.length, 'preview')} label={ar ? 'جاري رسم الصورة…' : 'Drawing the picture…'} className="h-full w-full object-cover" />
+                <LoadingImg src={agentApi.robotRenderUrl(run.id, run.trace.length, 'preview')} label={ar ? 'جاري رسم الصورة…' : 'Drawing the picture…'} className="h-full w-full object-contain" />
               ) : (
                 <div className="grid h-full place-items-center text-faint"><Bot className="size-16" /></div>
               )}
@@ -811,7 +811,7 @@ export function AgentStudio() {
                   const removed = edit?.remove;
                   return (
                     <div key={item.id} className={cn('flex flex-wrap items-center gap-3 px-4 py-3', removed && 'opacity-40')}>
-                      <RoleBadge role={item.role} />
+                      <PartThumb src={run.mechanical ? agentApi.partThumbUrl(run.id, item.id, run.trace.length) : null} role={item.role} />
                       <div className="min-w-[160px] flex-1">
                         <div className="flex items-center gap-1 text-xs text-faint">
                           {roleLabel(item.role, lang)}
@@ -821,7 +821,11 @@ export function AgentStudio() {
                         </div>
                         <div className="font-medium" dir="ltr" style={{ textAlign: ar ? 'right' : 'left' }}>{item.name}</div>
                         {mode === 'maker' && ROLE_HELP[item.role] ? <div className="mt-0.5 text-xs leading-relaxed text-muted">{ROLE_HELP[item.role][lang]}</div> : null}
-                        {item.added_by_agent ? <div className="mt-0.5 text-[11px] text-violet-300" dir="ltr" style={{ textAlign: ar ? 'right' : 'left' }}>{t.agentAdded}: {item.added_by_agent}</div> : null}
+                        {item.added_by_agent ? (() => {
+                          const note = agentNote(item.added_by_agent, ar ? 'ar' : 'en');
+                          const translated = !ar || note !== item.added_by_agent;
+                          return <div className="mt-0.5 text-[11px] text-violet-300" dir={translated ? undefined : 'ltr'} style={{ textAlign: ar ? 'right' : 'left' }}>{t.agentAdded}: {note}</div>;
+                        })() : null}
                         {item.role === 'controller' && run.features?.length ? (
                           <div className="mt-1 inline-flex flex-wrap items-center gap-1.5 rounded-md border border-emerald-300/30 bg-emerald-300/10 px-2 py-0.5 text-[11px] text-emerald-200">
                             <CircleCheck className="size-3" />
@@ -1530,6 +1534,18 @@ function LoadingImg({ src, label, alt = '', className }: { src: string; label: s
         </div>
       ) : null}
       <img src={src} alt={alt} onLoad={() => setLoaded(true)} className={cn(className, !loaded && 'opacity-0')} />
+    </div>
+  );
+}
+
+/** The part's own 3-D picture from the design, or its role icon when it is not drawn. */
+function PartThumb({ src, role }: { src: string | null; role: string }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+  if (!src || failed) return <RoleBadge role={role} />;
+  return (
+    <div className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-lg border border-white/10 bg-gradient-to-b from-white/[0.06] to-transparent">
+      <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} className="h-full w-full object-contain" />
     </div>
   );
 }

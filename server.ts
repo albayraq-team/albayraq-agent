@@ -35,7 +35,7 @@ import {
   updateShop,
   updateProfile,
 } from './agent/orchestrator.ts';
-import { EXPORT_KINDS, buildExport, robotRenderPng, verifyPackage, type ExportKind } from './agent/exporter.ts';
+import { EXPORT_KINDS, buildExport, robotRenderPng, partThumbPng, verifyPackage, type ExportKind } from './agent/exporter.ts';
 import { laserPreviewSvg } from './agent/cad.ts';
 import { assemblyForViewer } from './agent/mechanical.ts';
 import { DEFAULT_AGENT_STORES, LIVE_STORES, mouserEnabled, probeStore, searchMouser, searchPart } from './agent/stores.ts';
@@ -1506,6 +1506,16 @@ async function startServer() {
   });
 
   // Concept render of the robot for the design tab (a preview, not an export).
+  app.get('/api/v1/agent/runs/:id/parts/:itemId/thumb.png', (req, res) => {
+    const run = getRun(req.params.id);
+    if (!run) return res.status(404).json({ detail: 'Run not found' });
+    const png = partThumbPng(run, req.params.itemId);
+    if (!png) return res.status(204).end(); // not drawn: the page shows the role icon
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'private, max-age=600');
+    return res.send(png);
+  });
+
   app.get('/api/v1/agent/runs/:id/preview/robot-render', (req, res) => {
     const run = getRun(req.params.id);
     if (!run) return res.status(404).json({ detail: 'Run not found' });

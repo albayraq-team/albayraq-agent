@@ -533,39 +533,39 @@ function moduleParts(name: string, role: string, model: string, x0: number, y0: 
       add('#adb5bd', box(x0, y0, z0, x1, y1, z0 + h));
       add('#1864ab', box(x0 + l * 0.15, y0 - 0.2, z0 + h * 0.2, x0 + l * 0.75, y1 + 0.2, z0 + h * 0.8));
     }
-    add('#e03131', box(x1, cy - 3, z0 + h * 0.4, x1 + 10, cy - 1, z0 + h * 0.4 + 2), 'Battery lead +');
-    add('#212529', box(x1, cy + 1, z0 + h * 0.4, x1 + 10, cy + 3, z0 + h * 0.4 + 2), 'Battery lead −');
+    add('#e03131', box(x1, cy - 3, z0 + h * 0.4, x1 + 10, cy - 1, z0 + h * 0.4 + 2), `${name} · battery lead +`);
+    add('#212529', box(x1, cy + 1, z0 + h * 0.4, x1 + 10, cy + 3, z0 + h * 0.4 + 2), `${name} · battery lead −`);
     return parts;
   }
   add(color, box(x0, y0, z0, x1, y1, pcbTop));
   if (model === 'L298N' || model === 'BTS7960') {
-    add('#212529', box(cx - 8, y0 + 4, pcbTop, cx + 8, y1 - 4, pcbTop + 3), 'Heatsink');
+    add('#212529', box(cx - 8, y0 + 4, pcbTop, cx + 8, y1 - 4, pcbTop + 3), `${name} · heatsink`);
     const fins: Mesh[] = [];
     for (let i = 0; i < 6; i += 1) fins.push(box(cx - 8 + i * 3, y0 + 4, pcbTop + 3, cx - 7 + i * 3, y1 - 4, pcbTop + Math.min(22, h)));
-    add('#343a40', merge(...fins), 'Heatsink');
-    add('#1c7ed6', merge(box(x0 + 1, y0 + 2, pcbTop, x0 + 9, y0 + 12, pcbTop + 9), box(x0 + 1, y1 - 12, pcbTop, x0 + 9, y1 - 2, pcbTop + 9), box(x1 - 9, cy - 8, pcbTop, x1 - 1, cy + 8, pcbTop + 9)), 'Screw terminals');
+    add('#343a40', merge(...fins), `${name} · heatsink`);
+    add('#1c7ed6', merge(box(x0 + 1, y0 + 2, pcbTop, x0 + 9, y0 + 12, pcbTop + 9), box(x0 + 1, y1 - 12, pcbTop, x0 + 9, y1 - 2, pcbTop + 9), box(x1 - 9, cy - 8, pcbTop, x1 - 1, cy + 8, pcbTop + 9)), `${name} · screw terminals`);
     return parts;
   }
   if (role === 'regulator') {
-    add('#1c7ed6', box(x0 + 3, y0 + 3, pcbTop, x0 + 12, y0 + 9, pcbTop + 9), 'Trimmer');
-    add('#495057', box(cx - 5, cy - 5, pcbTop, cx + 5, cy + 5, pcbTop + 6), 'Inductor');
-    add('#212529', merge(cylinder(x1 - 6, y0 + 5, pcbTop, pcbTop + 9, 3.5, 14), cylinder(x1 - 6, y1 - 5, pcbTop, pcbTop + 9, 3.5, 14)), 'Capacitors');
+    add('#1c7ed6', box(x0 + 3, y0 + 3, pcbTop, x0 + 12, y0 + 9, pcbTop + 9), `${name} · trimmer`);
+    add('#495057', box(cx - 5, cy - 5, pcbTop, cx + 5, cy + 5, pcbTop + 6), `${name} · inductor`);
+    add('#212529', merge(cylinder(x1 - 6, y0 + 5, pcbTop, pcbTop + 9, 3.5, 14), cylinder(x1 - 6, y1 - 5, pcbTop, pcbTop + 9, 3.5, 14)), `${name} · capacitors`);
     return parts;
   }
   if (role === 'controller' || role === 'flight_controller') {
-    if (model === 'ESP32-DEVKIT') add('#ced4da', box(cx - 2, cy - 9, pcbTop, cx + 16, cy + 9, pcbTop + 3), 'RF shield');
-    else if (model === 'PICO-W') add('#ced4da', box(cx + 4, cy - 6, pcbTop, cx + 16, cy + 6, pcbTop + 2), 'Wi-Fi shield');
-    else add('#212529', box(cx - 4, cy - 4, pcbTop, cx + 4, cy + 4, pcbTop + 1.5), 'MCU');
-    add('#dee2e6', box(x0 - 1, cy - 4, pcbTop, x0 + 6, cy + 4, pcbTop + 3), 'USB');
-    if (l > 30) add('#343a40', merge(headerRow(x0 + 6, x1, y0 + 1.5, pcbTop, 'x', l - 12), headerRow(x0 + 6, x1, y1 - 1.5, pcbTop, 'x', l - 12)), 'Headers');
+    if (model === 'ESP32-DEVKIT') add('#ced4da', box(cx - 2, cy - 9, pcbTop, cx + 16, cy + 9, pcbTop + 3), `${name} · rf shield`);
+    else if (model === 'PICO-W') add('#ced4da', box(cx + 4, cy - 6, pcbTop, cx + 16, cy + 6, pcbTop + 2), `${name} · wi-fi shield`);
+    else add('#212529', box(cx - 4, cy - 4, pcbTop, cx + 4, cy + 4, pcbTop + 1.5), `${name} · mcu`);
+    add('#dee2e6', box(x0 - 1, cy - 4, pcbTop, x0 + 6, cy + 4, pcbTop + 3), `${name} · usb`);
+    if (l > 30) add('#343a40', merge(headerRow(x0 + 6, x1, y0 + 1.5, pcbTop, 'x', l - 12), headerRow(x0 + 6, x1, y1 - 1.5, pcbTop, 'x', l - 12)), `${name} · headers`);
     return parts;
   }
   if (model === 'HC-05' || model === 'NRF24L01' || model === 'ELRS-2.4') {
-    add('#212529', box(cx - l * 0.2, cy - w * 0.3, pcbTop, cx + l * 0.2, cy + w * 0.3, pcbTop + 1.2), 'Module chip');
-    add('#343a40', headerRow(x0 + 1, y0 + 2, x0 + 2, pcbTop, 'y', w - 4), 'Headers');
+    add('#212529', box(cx - l * 0.2, cy - w * 0.3, pcbTop, cx + l * 0.2, cy + w * 0.3, pcbTop + 1.2), `${name} · module chip`);
+    add('#343a40', headerRow(x0 + 1, y0 + 2, x0 + 2, pcbTop, 'y', w - 4), `${name} · headers`);
     return parts;
   }
-  add('#212529', box(cx - Math.min(5, l * 0.2), cy - Math.min(5, w * 0.2), pcbTop, cx + Math.min(5, l * 0.2), cy + Math.min(5, w * 0.2), pcbTop + 1.2), 'Chip');
+  add('#212529', box(cx - Math.min(5, l * 0.2), cy - Math.min(5, w * 0.2), pcbTop, cx + Math.min(5, l * 0.2), cy + Math.min(5, w * 0.2), pcbTop + 1.2), `${name} · chip`);
   return parts;
 }
 

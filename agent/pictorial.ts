@@ -344,8 +344,9 @@ function genericArt(node: WiringNode, used: string[]): Art {
   const w = Math.max(130, used.length * pitch + 40);
   const h = 76;
   let body = board(w, h, color, 5);
-  body += chip(w / 2 - 16, 22, 32, 20);
-  body += t(w / 2, 56, node.label.length > 26 ? node.model : node.label, 8, '#ffffffdd', 'middle', 'font-weight="700"');
+  // Name at the top, chip in the middle, pins at the bottom: nothing overlaps the pin labels.
+  body += t(w / 2, 15, node.label.length > 26 ? node.model : node.label, 8, '#ffffffdd', 'middle', 'font-weight="700"');
+  body += chip(w / 2 - 16, 21, 32, 18);
   body += header(used, 30, h - 8, pitch, 'bottom', pins);
   return { w, h, body, pins };
 }

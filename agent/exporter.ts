@@ -99,6 +99,25 @@ export function robotRenderSvg(run: AgentRun, size: { width?: number; height?: n
   });
 }
 
+const thumbs = new Map<string, Buffer | null>();
+/**
+ * Small transparent picture of one quoted part, cut from the 3-D assembly
+ * (the same shapes the design uses). Null when the part is not drawn there
+ * (a breadboard kit, an adapter).
+ */
+export function partThumbPng(run: AgentRun, itemId: string): Buffer | null {
+  const design = getDesign(run.id);
+  const item = run.items.find((i) => i.id === itemId);
+  if (!design || !item) return null;
+  const key = `${run.id}:${run.trace.length}:${itemId}`;
+  if (thumbs.has(key)) return thumbs.get(key)!;
+  const parts = design.assembly.filter((p) => !p.printed && (p.name === item.name || p.name.startsWith(`${item.name} `) || (p.role === item.role && ['drive_motor', 'wheels', 'battery', 'chassis', 'servo'].includes(item.role))));
+  const png = parts.length ? renderAssemblyPng({ ...design, assembly: parts }, { width: 160, height: 120, transparent: true, yaw: -2.4, pitch: 0.6 }) : null;
+  if (thumbs.size > 400) thumbs.delete(thumbs.keys().next().value!);
+  thumbs.set(key, png);
+  return png;
+}
+
 /** High-resolution picture (PNG, 1800 × 1200; sized to stay well inside a 512 MB server) of the assembled robot or device. */
 export function robotRenderPng(run: AgentRun, size: 'full' | 'preview' = 'full'): Buffer | null {
   const design = getDesign(run.id);
