@@ -22,6 +22,7 @@
 > **بالعربي:** صاحب محل إلكترونيات بيكتب طلب الزبون بالعامية، مثلاً *"بدي روبوت متبع خط بأقل من 60 دينار"*.
 > الوكيل بيختار القطع على قد الميزانية، بيقارن الأسعار، بيفحص إنها بتشتغل مع بعض وبيصلّح المشاكل لحاله،
 > وبيجهّز التوصيل والكود والهيكل. **بعدين بيوقف وبيستنى موافقة صاحب المحل** قبل ما يصدّر أي ملف.
+> العرض بيجهز **بثواني بدل 45–60 دقيقة شغل يدوي**، وما بيجمع **أي بيانات شخصية**.
 
 <p align="center">
   <img src="docs/images/demo.gif" alt="The agent working live: request, steps, result, wiring, approval" width="88%">
@@ -32,7 +33,7 @@
 
 ## 📌 Contents
 
-[⭐ Start here](#-start-here--ابدأ-هون) · [🧪 Ready test inputs](#-ready-test-inputs--مدخلات-تجريبية-جاهزة) · [📋 Requirements](#-requirements--المتطلبات) · [🚀 How to run](#-how-to-run--خطوات-التشغيل) · [📸 Screenshots](#-screenshots) · [🧠 How the agent works](#-how-the-agent-works) · [📄 Documents](#-documents)
+[⭐ Start here](#-start-here--ابدأ-هون) · [🎯 Proposal → build](#-from-the-proposal-to-the-build) · [🧪 Ready test inputs](#-ready-test-inputs--مدخلات-تجريبية-جاهزة) · [📋 Requirements](#-requirements--المتطلبات) · [🚀 How to run](#-how-to-run--خطوات-التشغيل) · [📸 Screenshots](#-screenshots) · [🧠 How the agent works](#-how-the-agent-works) · [📄 Documents](#-documents)
 
 ---
 
@@ -51,7 +52,22 @@
 4. Look around the tabs: parts and prices, checks, wiring, code, 3-D design.
 5. ✋ Press **موافقة على العرض** (approve). Only now do the downloads unlock.
 
-**What you should see:** a line-following robot with 8 parts, just under 60 JD. The checks show the agent protecting the motors and the 3.3 V board on its own. After approval, the last agent step reads *Quote package built and verified*, and every file shows a ✓.
+**What you should see:** a line-following robot with 8 parts, just under 60 JD, and a green line *العرض جهز خلال … ثانية · يدوياً: 45–60 دقيقة* (the quote time against the manual way). Each part has search links at the five stores from our proposal. The checks show the agent protecting the motors and the 3.3 V board on its own. After approval, the last agent step reads *Quote package built and verified*, and every file shows a ✓.
+
+## 🎯 From the proposal to the build
+
+What the Phase 1 proposal promised, and where to see it in the running agent:
+
+| Proposal promise | In the build | See it |
+|---|---|---|
+| Understands the owner's request in Jordanian Arabic | Dialect rules + Gemini intake (Groq as a second model), 364-request test corpus | Any input below |
+| Picks compatible parts within the budget | Budget fitting, then checks with automatic fixes (voltage, current, logic level, pins, wireless, servo size) | **الفحوصات** tab |
+| Asks when information is missing | No budget → one question, with a **one-click typical budget** for the project | Input 2 |
+| Compares the five stores (Mikroelektron, Waslleh, Temu, Alibaba, Amazon) | Each part has a search link at all five; Jordanian sites block automated price reading, so prices are a labelled *market estimate*, or live from the Mouser API | Parts list: **ابحث عنها** |
+| Human approval before any action | Run stops at `awaiting_approval`; downloads return `403` until the owner approves | **موافقة على العرض** |
+| Saves the owner time | The quote shows its own time (well under a second offline, seconds with Gemini and live prices) against 45–60 min by hand | Green line on the quote |
+| Never collects personal data | No accounts; the quote has a *reference* field (e.g. "order 14") instead of a customer name | **تفاصيل العرض للزبون** |
+| Wiring, code and a build the shop can hand over | Wiring picture + schematic, compiled starter code, STL / DXF / OpenSCAD chassis, build guide, verified ZIP | Tabs after approval |
 
 ## 🧪 Ready test inputs · مدخلات تجريبية جاهزة
 
@@ -60,7 +76,7 @@ Paste any of these into the live site:
 | # | Request | What happens |
 |:-:|---|---|
 | 1 | `بدي روبوت متبع خط بأقل من 60 دينار` | ⭐ The main case above |
-| 2 | `روبوت بيبعد عن الحيطان لمشروع تخرج` | No budget given → the agent **assumes a typical one** (45 JD), says so, and offers a box to re-quote with your own number |
+| 2 | `روبوت بيبعد عن الحيطان لمشروع تخرج` | No budget given → the agent **asks for it** and offers the typical budget for this project (45 JD) as a one-click answer; you can also type your own |
 | 3 | `بدي سيارة بتتحكم فيها من التلفون، ميزانيتي 40` | Adds Bluetooth and **swaps the battery** because the first one couldn't power the board |
 | 4 | `I need a robot that waters my plants, budget 70 JD` | A type it has never seen → mobile robot **with a water pump** |
 | 5 | `بدي مشروع حساس غاز بيطلق انذار، ميزانيتي 25 دينار` | Not a robot: an **electronics project** (gas sensor + alarm, Arduino Uno, 5 V adapter) with its own code that sounds the alarm |
@@ -119,8 +135,6 @@ Copy `.env.example` to `.env` and fill in what you have:
 | `GEMINI_API_KEY` | AI understanding of unusual requests | The Jordanian-Arabic rules handle the request |
 | `LLM_FALLBACK_KEY` | A second model (Groq by default, any OpenAI-compatible API) when Gemini is down or rate-limited | Gemini is retried, then the rules carry on |
 | `MOUSER_API_KEY` | Live prices, stock and datasheets from Mouser | Prices are the labelled *market estimate* |
-| `DIGIKEY_CLIENT_ID` + `DIGIKEY_CLIENT_SECRET` | Live prices and stock from DigiKey | The other sources, or the market estimate |
-| `FARNELL_API_KEY` | Live prices and stock from Farnell / element14 | The other sources, or the market estimate |
 | `LIVE_STORE_SEARCH=off` | Skips every live price lookup (offline demo) | Looks prices up live |
 
 🔒 Keys live in `.env` or in the hosting settings, **never in the code**.
@@ -145,7 +159,7 @@ Nothing breaks. Every outside call has a time limit and a fallback, and the quot
 
 ## 👥 Who is it for?
 
-- 🏪 **Shop owners** (main user): a customer quote in minutes, with assembly fee and margin, ready to print.
+- 🏪 **Shop owners** (main user): a customer quote in seconds instead of 45–60 minutes, with assembly fee and margin, ready to print.
 - 🧑‍🎓 **People building their own robot** (students, hobbyists, parents, schools): the parts, a plain explanation of each, and a step-by-step build guide. A shop can share a link so its customers design a robot and send the list back on WhatsApp.
 
 ## 📦 What you get
@@ -154,7 +168,7 @@ Nothing breaks. Every outside call has a time limit and a fallback, and the quot
 |---|---|
 | 🧩 **Any electronics project** | Robots, and also alarms, sensors, access control, smart home, IoT, health, farming and measurement: the request is split into **functions** (what it senses, how it tells you, what it switches) and each function gets a part from a catalog of **188 modules** with full electrical specs |
 | 🏷️ **Parts you name** | Name a model and the agent uses it: catalog models (`DHT22`, `ESP32`) are honoured; anything else (`SCD30`, `MLX90614`, `HC-12`) joins the quote as **specs not verified**, wired from a datasheet-based guess, flagged in the checks, the parts list and the report |
-| 🧾 **Parts list** | Prices, store links, and a *live* or *estimate* label on each part |
+| 🧾 **Parts list** | Prices with a *live* or *market estimate* label, a small picture of each part, and search links at Mikroelektron, Waslleh, Temu, Alibaba and Amazon |
 | 🔍 **Checks** | Voltage, current, signal levels, pins, wireless features on the board, servo size for the frame, budget, and the fixes the agent made |
 | 🔌 **Wiring** | A picture of the real parts with numbered wires, plus a schematic |
 | 💻 **Code** | Starter code for the board, the libraries to install, and how to upload. Every sketch generated for the corpus passes a compile check (`tsx scripts/test-firmware.ts`, 337 sketches across Uno, Nano, ESP32, Pico W and STM32) |
@@ -169,10 +183,10 @@ Nothing breaks. Every outside call has a time limit and a fallback, and the quot
 ```mermaid
 flowchart LR
     A([📝 Request]) --> B[1 · Understand<br/>rules + Gemini]
-    B -->|nothing to go on| Q{{❓ Ask the user}}
+    B -->|no budget or nothing to go on| Q{{❓ Ask the user}}
     Q --> B
     B --> C[2 · Plan systems<br/>and budget]
-    C --> D[3 · Search stores<br/>Mouser API · FX API]
+    C --> D[3 · Search prices<br/>Mouser API · FX API<br/>5 store links]
     D --> E[4 · Fit the budget]
     E --> F[5 · Check & fix<br/>one problem at a time]
     F -->|still failing| F
@@ -210,7 +224,7 @@ The AI model only helps **understand** requests. Prices, numbers and check resul
 | POST | `/api/v1/agent/runs` `{ "message": "...", "mode": "shop" \| "maker" }` | start a run (`?stream=1` streams each step) |
 | POST | `/api/v1/agent/runs/:id/answer` `{ "message": "45" }` | answer the agent's question |
 | PATCH | `/api/v1/agent/runs/:id/items` `{ "edits": [...] }` | owner edits (quantity, store, swap, remove) |
-| PATCH | `/api/v1/agent/runs/:id/shop` · `/profile` | customer quote details · builder profile |
+| PATCH | `/api/v1/agent/runs/:id/shop` · `/profile` | quote details (reference, fee, margin) · builder profile |
 | POST | `/api/v1/agent/runs/:id/approve` · `/reject` | **human approval point** |
 | GET | `/api/v1/agent/runs/:id/export/:kind` | downloads (`403` until approved) |
 | GET | `/api/v1/tools/store-search?model=L298N` | run the store search on one part |
@@ -220,7 +234,7 @@ The AI model only helps **understand** requests. Prices, numbers and check resul
 |---|---|
 | `agent/orchestrator.ts` | The agent loop, Gemini intake, budget fitting, fix loop, trace, approval |
 | `agent/understand.ts` | Jordanian-Arabic understanding: robot type, budget, extras, scope |
-| `agent/stores.ts` | Price search: Mouser, DigiKey and Farnell APIs, exchange-rate API, market estimate |
+| `agent/stores.ts`, `src/lib/planner.ts` | Price search: Mouser API, exchange-rate API, market estimate; search links at the five stores |
 | `agent/engine.ts`, `agent/specs.ts` | Compatibility checks with fixes, pins, wiring |
 | `agent/codegen.ts`, `agent/libraries.ts` | Starter code and library install steps |
 | `agent/wiringview.ts`, `agent/pictorial.ts` | Wiring steps, schematic, and the picture of real parts |
@@ -236,6 +250,6 @@ The AI model only helps **understand** requests. Prices, numbers and check resul
 | | |
 |---|---|
 | 📘 [Technical description](docs/TECHNICAL.md) · [PDF, 2 pages](docs/TECHNICAL.pdf) | Architecture, tools, AI model and why, human approval point, what was and wasn't built, monthly cost |
-| 🗃️ [Data source statement](docs/DATA.md) · [PDF, 1 page](docs/DATA.pdf) | Open and synthetic data only, no real personal data |
+| 🗃️ [Data source statement](docs/DATA.md) · [PDF, 1 page](docs/DATA.pdf) | Open and synthetic data only; the app collects no personal data |
 
 <p align="center"><sub>Built for RoboCraft 2.0.0 · IEEE RAS Jadara · SMB track</sub></p>

@@ -7,7 +7,7 @@
 One Node.js service (Express API + React/Vite web app, TypeScript end to end), hosted on Render.
 The agent is a server-side loop in `agent/`; every run keeps a trace of each decision, what it was
 based on, which tool it called and what came back. Steps are streamed to the browser as they happen.
-Two users share the same agent: a **shop owner** quoting a customer (main user, SMB track) and a
+Two users share the same agent: a **shop owner** quoting a customer (main user, SMB track, 45–60 min by hand today) and a
 **builder** (student, hobbyist, parent) designing their own robot, often through a shop's link.
 
 ```
@@ -15,10 +15,11 @@ Two users share the same agent: a **shop owner** quoting a customer (main user, 
    │
    ▼  1 UNDERSTAND   rules (dialect keywords, spoken numbers, currencies) + LLM intake
    │                 → robot type or electronics project + its functions, budget JOD, out-of-scope / harmful?
-   │                 → no budget: assume a typical one and say so; nothing to go on: ask
+   │                 → no budget: ask, offering the project's typical budget as one click; nothing to go on: ask
    ▼  2 PLAN         subsystems for the robot type, budget split by role weight
-   ▼  3 SEARCH       Tool 1 per part: Mouser and DigiKey APIs (price, stock, datasheet), exchange-rate
-   │                 API, market estimate; quotes a live in-stock price within 30 % of the estimate
+   ▼  3 SEARCH       Tool 1 per part: Mouser API (price, stock, datasheet), exchange-rate API, market
+   │                 estimate; quotes a live in-stock price within 30 % of the estimate; search links
+   │                 at the 5 proposal stores (Mikroelektron, Waslleh, Temu, Alibaba, Amazon)
    ▼  4 FIT BUDGET   downgrades the least critical parts first; never trades a compatibility
    │                 failure for money; flags any remaining overage
    ▼  5 CHECK & FIX  voltage, current, logic level, regulator dropout, pins/ADC, servo driver
@@ -38,7 +39,7 @@ Two users share the same agent: a **shop owner** quoting a customer (main user, 
 |---|---|---|
 | **Mouser Search API** | external, official, key-based | live unit price (USD), stock, product link, datasheet link |
 | **Exchange-rate API** (open.er-api.com) | external, no key | current USD→JOD rate (falls back to the 0.709 peg) |
-| **DigiKey Product Information API v4** | external, official, OAuth2 | second live source: unit price, stock, product link, datasheet |
+| **Store search links** | external links | a search page per part at Mikroelektron, Waslleh, Temu, Alibaba and Amazon, so the owner checks local stock in one click |
 | **Fallback LLM** (Groq or any OpenAI-compatible API) | external, key-based | answers the intake when Gemini is down; Gemini is retried once on a temporary error and paused for a minute after three failures; answers are remembered per request |
 | **Compatibility & design engine** | internal | pass/warn/fail checks with fixes, wiring, code, chassis |
 | **Quote & design exporter** | internal action | the quote package, written only after approval, then verified |
@@ -75,19 +76,20 @@ orders, pays or contacts anyone.
 - Any electronics project, not only robots: requests are split into functions (sense gas, show a reading, switch a lock…) mapped to parts; dependencies are added automatically (a 12 V lock brings a relay, 12 V adapter and 5 V buck; Wi-Fi brings an ESP32; two serial modules bring a board with two UARTs).
 - Enclosures for electronics projects: a printed box and lid sized to the parts, with openings placed by what each part must see, sense or be touched, cable and USB holes, vents, corner screw posts, and the same mesh, bed-fit and hole checks.
 - Open catalog: parts the request names outside the 188 verified modules are added as *specs not verified*, with a guessed interface (datasheet table or Gemini), a Mouser datasheet link when found, a warning check and an unverified badge; I²C address clashes are detected with the jumper that fixes each.
-- Dialect intake: 29 Jordanian-Arabic scenarios + 14 unseen inputs pass end to end (`npm run test:agent`), and a 364-request corpus with an automatic judge (`scripts/test-corpus.ts`). Six of its 40-request sets were written before seeing the agent's answers: rules alone first scored 65 %, 58 %, 50 %, 43 %, 53 % and 50 %; after fixing the general patterns all pass. A missing budget is assumed (typical for the project, shown, re-quotable) instead of stopping; only off-topic and harmful requests are not built.
+- Dialect intake: 29 Jordanian-Arabic scenarios + 14 unseen inputs pass end to end (`npm run test:agent`), and a 364-request corpus with an automatic judge (`scripts/test-corpus.ts`). Six of its 40-request sets were written before seeing the agent's answers: rules alone first scored 65 %, 58 %, 50 %, 43 %, 53 % and 50 %; after fixing the general patterns all pass. A missing budget gets one question with the project's typical budget as a one-click answer; only off-topic and harmful requests are not built.
 - Wi-Fi and Bluetooth are board features: the agent picks a board that has them (an ESP32 costs less than a Nano plus an HC-05) and drops a redundant radio module.
 - Generated firmware for 337 corpus requests passes a compile check across Uno, Nano, ESP32, Pico W and STM32 (`scripts/test-firmware.ts`).
 - Pictures: WebGL 3-D view with a depth buffer and real edges, and an 1800 × 1200 PNG rendered on the server with a z-buffer and 2× anti-aliasing.
 - Automatic fixes, e.g. swapping a 4×AA pack for 2×18650 when the 5 V regulator would drop out; one fix per round, power first, stopped oscillation.
 - Live Mouser prices and stock, and the live USD→JOD rate.
+- Time: each quote shows how long the agent took (well under a second offline, seconds with Gemini and live prices) next to the 45–60 minutes it takes by hand.
+- No personal data: no accounts, and the quote's reference field ("order 14") replaces a customer name.
 - Pin-level wiring drawn two ways (schematic + picture of the real modules), code from the same pin map, the chassis three ways (STL to print, DXF to laser-cut, OpenSCAD to edit), build guide adapted to experience, soldering iron and age.
 - Engineering check on every chassis: watertight mesh, printer-bed fit (long decks split with a splice plate), hole clearances, mass and balance point, weight on the driven wheels, steepest ramp, top speed, line/ultrasonic sensor heights, sumo class size. Motors are mounted the way they really fit (TT on L-brackets, round gearmotors across the robot in ring clamps).
 - Package verification after export: file count, CRC, totals, STL read back like a slicer (closed, outward normals), DXF cuts read back, OpenSCAD parts and parameters, pins vs wiring, wires drawn, guide steps.
 
 **Didn't work / limits**
-- Jordanian store sites block automated access, so they were removed as price sources: prices are live from Mouser/DigiKey or a clearly labelled market estimate. A shop's own price-list import is the next step.
-- Temu, Alibaba, Amazon: no public price API, so links + estimates only.
+- The five proposal stores: Jordanian sites block automated reading and Temu, Alibaba and Amazon have no public price API, so they appear as search links; prices are live from Mouser or a labelled market estimate. DigiKey and Farnell were tried, but their developer sign-up did not work for us. A shop's own price-list import is the next step.
 - Our first model, `gemini-2.5-flash`, was closed to new users mid-build; fixed with the model fallback list.
 - Specs come from our curated catalog (188 modules), not parsed from datasheets; board sizes and hole patterns follow the makers' drawings where published, typical module sizes otherwise; masses and motor torques are typical values.
 - The rules understand what they have vocabulary for; truly new wording depends on Gemini being reachable. Without a Gemini key, a request with nothing recognisable gets one question instead of a quote.
@@ -101,3 +103,15 @@ orders, pays or contacts anyone.
 | Gemini 3.5 Flash-Lite | JD 0 (free tier) | ≈ JD 0.4 per 1,000 quotes (≈ 700 input + 150 output tokens each; USD 0.30 / 2.50 per million tokens) |
 | Mouser API, exchange-rate API | JD 0 | JD 0 (free) |
 | **Total** | **JD 0** | **≈ JD 5–6 per month** |
+
+## 7. From the proposal to the build
+
+| Proposal promise | In the build |
+|---|---|
+| Understands requests in Jordanian Arabic | Dialect rules + Gemini, Groq as a second model; 364-request test corpus |
+| Compatible parts within the budget | Budget fitting, then checks with automatic fixes |
+| Asks when something is missing | No budget → one question with a one-click typical budget |
+| Compares the five stores | Search links at Mikroelektron, Waslleh, Temu, Alibaba and Amazon for each part; live Mouser or labelled market price |
+| Human approval before any action | Run stops at `awaiting_approval`; exports return `403` until approved |
+| Saves the owner time | Each quote shows its own time against 45–60 min by hand |
+| Never collects personal data | No accounts; a quote reference field instead of a customer name (see `docs/DATA.md`) |
