@@ -20,8 +20,21 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fw-'));
 let ok = 0, bad = 0, skipped = 0;
 for (const [n, c] of requests.entries()) {
   const run: any = await startRun({ message: c.q });
+  if (run.code?.filename.endsWith('.py')) {
+    // Raspberry Pi / Jetson projects: Python, checked by compiling it.
+    const file = path.join(tmp, `s${n}.py`);
+    fs.writeFileSync(file, run.code.content);
+    try {
+      execFileSync('python3', ['-m', 'py_compile', file], { stdio: 'pipe' });
+      ok += 1;
+    } catch (e) {
+      bad += 1;
+      console.log(`BAD #${n} ${c.q}\n${String((e as { stderr?: Buffer }).stderr ?? '').split('\n').slice(-4).join('\n')}`);
+    }
+    continue;
+  }
   const src: string | undefined = run.code?.filename.endsWith('.ino') ? run.code.content : undefined;
-  if (!src || !/Board: (Arduino|ESP32 Dev|Raspberry Pi Pico|Generic STM32)/.test(src)) { skipped += 1; continue; }
+  if (!src) { skipped += 1; continue; } // Betaflight setup files are not code
   const headers = [...src.matchAll(/#include <([^>]+)>/g)].map((m) => m[1]);
   if (headers.some((h) => !fs.existsSync(path.join(stubs, h)))) { skipped += 1; continue; }
   const file = path.join(tmp, `s${n}.cpp`);
@@ -34,5 +47,5 @@ for (const [n, c] of requests.entries()) {
     console.log(`BAD #${n} ${c.q}\n${String((e as { stderr?: Buffer }).stderr ?? '').split('\n').filter((l) => l.includes('error')).slice(0, 3).join('\n')}`);
   }
 }
-console.log(`firmware: ${ok} compile, ${bad} broken, ${skipped} skipped (other boards or libraries without a stand-in)`);
+console.log(`firmware: ${ok} compile (Arduino C++ and Python), ${bad} broken, ${skipped} skipped (Betaflight setup files, or libraries without a stand-in)`);
 process.exit(bad ? 1 : 0);

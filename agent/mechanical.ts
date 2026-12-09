@@ -1479,6 +1479,102 @@ function enclosurePlace(item: QuoteItem): (EnclosurePart & { board?: BoardDim })
   return null;
 }
 
+
+/** Rotates a mesh about the Y axis (degrees) around a point. */
+function rotateYAbout(m: Mesh, deg: number, cx: number, cz: number): Mesh {
+  const r = (deg * Math.PI) / 180, c = Math.cos(r), sn = Math.sin(r);
+  return mapMesh(m, ([x, y, z]) => [cx + (x - cx) * c + (z - cz) * sn, y, cz - (x - cx) * sn + (z - cz) * c]);
+}
+
+const SERVO_SIZE: Record<string, { l: number; w: number; h: number }> = {
+  SG90: { l: 23, w: 12.5, h: 22.5 },
+  MG90S: { l: 23, w: 12.5, h: 22.5 },
+  MG996R: { l: 40.5, w: 20, h: 38 },
+};
+const PANEL_SIZE: Record<string, { l: number; w: number }> = { 'SOLAR-1W': { l: 110, w: 60 }, 'SOLAR-20W': { l: 420, w: 300 } };
+
+/**
+ * Parts that live outside the box, drawn behind it where their cables come
+ * out: a sun tracker (panel on a servo and its printed mount), pumps, probes,
+ * servos, locks, motors and LED strips. Returns the extra printed parts too.
+ */
+function outsideParts(items: QuoteItem[], Wo: number): { assembly: AssemblyPart[]; printed: PrintedPart[]; flat: FlatPart[]; notes_en: string[]; notes_ar: string[] } {
+  const assembly: AssemblyPart[] = [];
+  const printed: PrintedPart[] = [];
+  const flat: FlatPart[] = [];
+  const notes_en: string[] = [];
+  const notes_ar: string[] = [];
+  let y = -Wo / 2; // walk along the back of the box
+  const gapX = -40; // behind the back wall
+  const panel = items.find((i) => i.role === 'solar_panel');
+  const servo = items.find((i) => i.role === 'servo');
+  if (panel) {
+    const ps = PANEL_SIZE[panel.model] ?? { l: 120, w: 80 };
+    // Big panels are drawn at a reduced size so the box stays visible.
+    const k = ps.l > 200 ? 0.35 : 1;
+    const pl = ps.l * k, pw = ps.w * k;
+    const cx = gapX - pl / 2 - 10, cy = 0;
+    if (servo) {
+      const sv = SERVO_SIZE[servo.model] ?? SERVO_SIZE.SG90;
+      // Printed mount: a base plate with the servo standing in a pocket frame.
+      const baseL = sv.l + 30, baseW = sv.w + 30;
+      const base = merge(
+        box(cx - baseL / 2, cy - baseW / 2, 0, cx + baseL / 2, cy + baseW / 2, 4),
+        box(cx - sv.l / 2 - 3, cy - sv.w / 2 - 3, 3.6, cx - sv.l / 2 - 0.2, cy + sv.w / 2 + 3, 4 + sv.h * 0.6),
+        box(cx + sv.l / 2 + 0.2, cy - sv.w / 2 - 3, 3.6, cx + sv.l / 2 + 3, cy + sv.w / 2 + 3, 4 + sv.h * 0.6),
+      );
+      const top = 4 + sv.h;
+      const cradleL = Math.min(pl, 120), cradleW = Math.min(pw, 70);
+      const cradle = merge(
+        box(cx - 6, cy - 6, top + 2, cx + 6, cy + 6, top + 10),
+        box(cx - cradleL / 2, cy - cradleW / 2, top + 9.6, cx + cradleL / 2, cy + cradleW / 2, top + 12),
+        box(cx - cradleL / 2, cy - cradleW / 2, top + 11.6, cx - cradleL / 2 + 3, cy + cradleW / 2, top + 16),
+        box(cx + cradleL / 2 - 3, cy - cradleW / 2, top + 11.6, cx + cradleL / 2, cy + cradleW / 2, top + 16),
+      );
+      assembly.push({ name: 'Servo mount', role: 'printed', color: '#FFCF94', printed: true, mesh: base });
+      assembly.push({ name: servo.name, role: 'servo', color: '#1c3d5a', printed: false, mesh: merge(box(cx - sv.l / 2, cy - sv.w / 2, 4, cx + sv.l / 2, cy + sv.w / 2, top), cylinder(cx, cy, top, top + 2, 5, 18)) });
+      const tilt = 25;
+      assembly.push({ name: 'Panel cradle', role: 'printed', color: '#FFCF94', printed: true, mesh: rotateYAbout(cradle, tilt, cx, top + 6) });
+      assembly.push({ name: panel.name, role: 'solar_panel', color: '#1d3a6e', printed: false, mesh: rotateYAbout(box(cx - pl / 2, cy - pw / 2, top + 12, cx + pl / 2, cy + pw / 2, top + 15), tilt, cx, top + 6) });
+      printed.push({ name: 'Servo mount', name_ar: 'قاعدة السيرفو', mesh: base, volume_cm3: volumeCm3(base) });
+      // Laser-cut version: a base plate the servo drops through, and a cradle plate on the horn.
+      flat.push({ id: 'servo_base', name: 'Servo base', name_ar: 'قاعدة السيرفو', quantity: 1, thickness_mm: 3, outline: roundedRect(0, 0, baseL, baseW, 3), shape: { kind: 'rounded_rect', x0: 0, y0: 0, x1: baseL, y1: baseW, r: 3 }, holes: [rect(baseL / 2 - sv.l / 2 - 0.3, baseW / 2 - sv.w / 2 - 0.3, baseL / 2 + sv.l / 2 + 0.3, baseW / 2 + sv.w / 2 + 0.3), circle(5, 5, 1.6, 12), circle(baseL - 5, 5, 1.6, 12), circle(5, baseW - 5, 1.6, 12), circle(baseL - 5, baseW - 5, 1.6, 12)] });
+      flat.push({ id: 'panel_cradle', name: 'Panel cradle', name_ar: 'حامل اللوح', quantity: 1, thickness_mm: 3, outline: roundedRect(0, 0, cradleL, cradleW, 3), shape: { kind: 'rounded_rect', x0: 0, y0: 0, x1: cradleL, y1: cradleW, r: 3 }, holes: [circle(cradleL / 2, cradleW / 2, 1.1, 12), circle(cradleL / 2 - 7, cradleW / 2, 1.1, 12), circle(cradleL / 2 + 7, cradleW / 2, 1.1, 12)] });
+      printed.push({ name: 'Panel cradle', name_ar: 'حامل اللوح', mesh: cradle, volume_cm3: volumeCm3(cradle) });
+      notes_en.push(`Sun tracker: the panel sits in a printed cradle on the ${servo.model} horn; the servo stands in a printed base. Screw the base down outdoors and run the cables to the box.${k < 1 ? ' (The panel is drawn smaller than real.)' : ''}`);
+      notes_ar.push(`متتبع الشمس: اللوح بينحط بحامل مطبوع فوق ذراع السيرفو ${servo.model}، والسيرفو واقف بقاعدة مطبوعة. ثبّت القاعدة برا ومدّ الأسلاك للعلبة.${k < 1 ? ' (اللوح مرسوم أصغر من حجمه الحقيقي.)' : ''}`);
+    } else {
+      assembly.push({ name: panel.name, role: 'solar_panel', color: '#1d3a6e', printed: false, mesh: rotateYAbout(box(cx - pl / 2, cy - pw / 2, 20, cx + pl / 2, cy + pw / 2, 23), 25, cx, 20) });
+      assembly.push({ name: 'Stand', role: 'frame', color: '#868e96', printed: false, mesh: box(cx - 3, cy - 3, 0, cx + 3, cy + 3, 22) });
+    }
+    y = Wo / 2 + 10;
+  }
+  // Other outside parts in a row behind the box.
+  let x = gapX - (panel ? 0 : 0);
+  let row = -Wo / 2;
+  const place = (len: number) => {
+    const at = row;
+    row += len + 12;
+    return at;
+  };
+  for (const item of items) {
+    const m = item.model;
+    if (item === panel || (panel && item === servo)) continue;
+    let mesh: Mesh | null = null;
+    let color = '#495057';
+    if (/^PUMP/.test(m)) { const y0 = place(40); mesh = merge(cylinderX(y0 + 12, 14, x - 45, x - 5, 12, 24), cylinderX(y0 + 12, 14, x - 5, x + 5, 3, 12)); color = '#343a40'; }
+    else if (/^(SOIL|RAIN|WATER-LEVEL)/.test(m)) { const y0 = place(25); mesh = merge(box(x - 4, y0, 0, x - 2, y0 + 20, 60), box(x - 6, y0, 60, x, y0 + 20, 75)); color = '#2b6cb0'; }
+    else if (m === 'DS18B20' || m === 'FLOAT-SWITCH' || m === 'YF-S201') { const y0 = place(15); mesh = cylinder(x - 8, y0 + 7, 0, 40, 3.5, 16); color = '#adb5bd'; }
+    else if (/^(SG90|MG90S|MG996R)$/.test(m)) { const sv = SERVO_SIZE[m]; const y0 = place(sv.w); mesh = merge(box(x - sv.l, y0, 0, x, y0 + sv.w, sv.h), cylinder(x - sv.l + 6, y0 + sv.w / 2, sv.h, sv.h + 3, 4, 16)); color = '#1c3d5a'; }
+    else if (m === 'LOCK-12V') { const y0 = place(28); mesh = box(x - 55, y0, 0, x, y0 + 28, 27); color = '#868e96'; }
+    else if (m === 'WS2812B-1M') { const y0 = place(12); mesh = box(x - 120, y0, 0, x, y0 + 10, 3); color = '#f8f9fa'; }
+    else if (item.role === 'drive_motor') { const y0 = place(25); mesh = merge(cylinderX(y0 + 12, 12, x - 50, x - 10, 11, 20), cylinderX(y0 + 12, 12, x - 10, x, 1.5, 10)); color = '#adb5bd'; }
+    if (mesh) assembly.push({ name: item.name, role: item.role, color, printed: false, mesh });
+  }
+  void y;
+  return { assembly, printed, flat, notes_en, notes_ar };
+}
+
 const WALL = 2.4;
 
 function cutHoles(cut: Cut | undefined, cx: number, cy: number): P2[][] {
@@ -1656,6 +1752,9 @@ function enclosureDesign(items: QuoteItem[], title: string): MechanicalDesign {
     assembly.push({ name: p.item.name, role: p.item.role, color: p.spec.color, printed: false, mesh: box3(p.x - p.spec.l / 2, p.y - p.spec.w / 2, lift - Math.min(p.spec.h, 8), p.x + p.spec.l / 2, p.y + p.spec.w / 2, lift) });
     if (p.spec.cut?.shape === 'circle' && p.spec.cut.d >= 15) assembly.push({ name: p.item.name, role: p.item.role, color: p.item.model.startsWith('MQ') ? '#adb5bd' : '#f8f9fa', printed: false, mesh: cylinder(p.x, p.y, lift, lift + WALL + 4, p.spec.cut.d / 2 - 0.5, 24) });
   }
+  const outside = outsideParts(items, Wo);
+  assembly.push(...outside.assembly);
+  printed.push(...outside.printed);
   {
     let y = -Wi / 2 + 6;
     for (const p of frontParts) {
@@ -1669,6 +1768,7 @@ function enclosureDesign(items: QuoteItem[], title: string): MechanicalDesign {
     { id: 'enclosure_lid', name: 'Lid', name_ar: 'الغطا', quantity: 1, thickness_mm: 3, outline: lidOutline, shape: { kind: 'rounded_rect', x0: 0, y0: -Wo / 2, x1: Lo, y1: Wo / 2, r: 4 }, holes: lidKept },
   ];
 
+  flat.push(...outside.flat);
   const masses = [{ g: (volumeCm3(box) + volumeCm3(lid)) * 1.24 * 0.6, x: Lo / 2, y: 0 }, ...pk.placed.map((p) => ({ g: MASS_G[p.item.model] ?? 8, x: p.x, y: p.y }))];
   const analysis = analyse(masses, 0, null, 0, null, false, [Math.round(Lo), Math.round(Wo)]);
   const wanted = mounts.holes.length + lidHoles.length;
@@ -1688,6 +1788,7 @@ function enclosureDesign(items: QuoteItem[], title: string): MechanicalDesign {
       frontParts.length ? `Front wall: ${frontParts.map((p) => p.item.name).join(', ')}.` : '',
       `Back wall: USB opening for the board${twelveV ? ', a hole for the 12 V jack' : ''}${cables.length ? `, and ${cables.length} cable hole(s) for ${cables.map((c) => c.name).join(', ')}` : ''}.`,
       vents ? 'Vent slots on both sides keep sensors in fresh air and the relay or regulator cool.' : '',
+      ...outside.notes_en,
       'Laser-cut version: the base and lid as two 3 mm plates held by four M3 spacers.',
       'Check each module against these sizes before printing; module sizes vary between sellers.',
     ].filter(Boolean),
@@ -1697,6 +1798,7 @@ function enclosureDesign(items: QuoteItem[], title: string): MechanicalDesign {
       frontParts.length ? `الواجهة: ${frontParts.map((p) => p.item.name).join('، ')}.` : '',
       `الجدار الخلفي: فتحة USB للوحة${twelveV ? '، وفتحة لجاك الـ 12 فولت' : ''}${cables.length ? `، و${cables.length} فتحة أسلاك لـ ${cables.map((c) => c.name).join('، ')}` : ''}.`,
       vents ? 'فتحات تهوية على الجانبين عشان الحساسات تاخذ هوا والريليه والمنظم يضلوا باردين.' : '',
+      ...outside.notes_ar,
       'نسخة الليزر: صفيحة تحت وصفيحة فوق 3 ملم مع أربع أعمدة M3 بالنص.',
       'قيس كل موديول قبل الطباعة لأن المقاسات بتختلف بين البائعين.',
     ].filter(Boolean),

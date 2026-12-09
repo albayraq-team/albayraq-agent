@@ -339,7 +339,7 @@ void setup() {
 
 void loop() {
   if (!Serial.available()) return;
-  String line = Serial.readStringUntil('\n');
+  String line = Serial.readStringUntil('\\n');
   line.trim();
   if (line == "HOME") { for (int j = 0; j < JOINTS; j++) setJoint(j, 90); return; }
   if (line.startsWith("J")) {
@@ -366,7 +366,7 @@ void setup() {
 
 void loop() {
   if (!Serial.available()) return;
-  String line = Serial.readStringUntil('\n');
+  String line = Serial.readStringUntil('\\n');
   int space = line.indexOf(' ');
   int j = line.substring(1, space).toInt();
   int a = constrain(line.substring(space + 1).toInt(), 0, 180);
