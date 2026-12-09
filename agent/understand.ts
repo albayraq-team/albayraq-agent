@@ -529,7 +529,10 @@ export function understandRequest(raw: string): Understanding {
   // A robot we have no archetype for: start from a general wheeled base and
   // say so, instead of asking the owner to classify it.
   const budgetGiven = extractBudget(raw) !== null;
-  if (!bestType && !outOfScope && (mentionsRobot || moves || extra.length) && (moves || extra.length || mentionsRobot)) {
+  // "بدي روبوت" alone says nothing about what to build; "روبوت بيطلع الدرج" does.
+  const FILLER = new Set(['بدي', 'ابغى', 'اريد', 'روبوت', 'ربوت', 'روبت', 'robot', 'a', 'an', 'i', 'want', 'need', 'please', 'لو', 'سمحت', 'من', 'فضلك', 'صغير', 'small']);
+  const describesMore = text.split(/\s+/).filter((w) => w && !FILLER.has(w)).length >= 1;
+  if (!bestType && !outOfScope && (mentionsRobot || moves || extra.length) && (moves || extra.length || (mentionsRobot && (budgetGiven || describesMore)))) {
     bestType = 'custom';
     bestScore = 1;
     matched.push(...extra.map((e) => e.role), ...(moves ? ['moves'] : []));

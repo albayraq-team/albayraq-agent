@@ -85,6 +85,7 @@ export interface AgentRunView {
   robot_name: string;
   budget_jod: number | null;
   understanding?: { budget_assumed?: boolean };
+  suggested_budget_jod?: number | null;
   items: AgentItem[];
   /** Wireless features the project uses; they come with the controller. */
   features?: Array<'wifi' | 'bluetooth'>;

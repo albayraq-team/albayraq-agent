@@ -66,6 +66,8 @@ export interface AgentRun {
   items: QuoteItem[];
   /** Wireless features the project uses. They come with the controller, never as a separate part. */
   features: WirelessFeature[];
+  /** A typical budget offered as a one-click answer when none was given. */
+  suggested_budget_jod?: number | null;
   removed: QuoteItem[];
   alternatives: Record<string, Array<{ model: string; name: string; tier: string; catalog_price_jod: number }>>;
   checks: Check[];
@@ -1413,26 +1415,18 @@ async function execute(run: AgentRun, overrides: { budget_jod?: number | null; r
     return run;
   }
 
-  // Never stop for a missing budget: assume a typical one for this kind of
-  // project, say so, and let the owner change it on the quote.
-  if (u.robot_type && !u.budget_jod && !overrides.budget_jod) {
-    u.budget_jod = typicalBudget(u.robot_type, u.extra_roles.length + u.unknown_parts.length);
-    u.budget_assumed = true;
-    u.missing = u.missing.filter((m) => m !== 'budget');
-    u.assumptions_ar.push(`ما ذكرت ميزانية، فافترضت ${u.budget_jod} دينار (السعر المعتاد لهيك مشروع). عدّلها من العرض إذا بدك.`);
-    u.assumptions_en.push(`No budget was given, so I assumed ${u.budget_jod} JD (typical for this kind of project). Change it on the quote if you like.`);
-    const lastStep = run.trace[run.trace.length - 1];
-    lastStep.decided_ar += ` ${u.assumptions_ar[u.assumptions_ar.length - 1]}`;
-    lastStep.decided_en += ` ${u.assumptions_en[u.assumptions_en.length - 1]}`;
-  }
+  // No budget: ask before searching (the rule in the proposal), and offer a
+  // typical budget for this kind of project as a one-click answer.
+  run.suggested_budget_jod = u.robot_type && !u.budget_jod ? typicalBudget(u.robot_type, u.extra_roles.length + u.unknown_parts.length) : null;
 
   if (u.missing.length) {
     const q = understandRequest(run.request);
+    const hint = run.suggested_budget_jod;
     run.question_ar = u.missing.length === 2 ? q.question_ar ?? rules.question_ar : u.missing[0] === 'budget'
-      ? 'قديش الميزانية القصوى بالدينار؟ ما رح أبحث عن قطع قبل ما أعرف الميزانية.'
+      ? `قديش الميزانية القصوى بالدينار؟ ما رح أبحث عن قطع قبل ما أعرف الميزانية.${hint ? ` المعتاد لهيك مشروع حوالي ${hint} دينار.` : ''}`
       : 'شو لازم يعمل المشروع بالضبط؟ احكيلي شو بيحس فيه وشو بيعمل (مثلاً: بيحس بالغاز وبيطلق إنذار).';
     run.question_en = u.missing.length === 2 ? q.question_en ?? rules.question_en : u.missing[0] === 'budget'
-      ? 'What is the maximum budget in JOD? I will not search for parts until I know it.'
+      ? `What is the maximum budget in JOD? I will not search for parts until I know it.${hint ? ` About ${hint} JD is typical for this kind of project.` : ''}`
       : 'What exactly should the project do? Tell me what it senses and what it does (for example: senses gas and sounds an alarm).';
     run.status = 'needs_input';
     run.messages.push({ from: 'agent', text: run.question_ar ?? '', text_en: run.question_en ?? '', at: new Date().toISOString() });

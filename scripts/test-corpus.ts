@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startRun } from '../agent/orchestrator.ts';
+import { answerRun, startRun } from '../agent/orchestrator.ts';
 import { CONTROLLERS } from '../agent/specs.ts';
 
 interface Case { q: string; expect: 'build' | 'ask' | 'refuse' | 'out'; type?: string; roles?: string[]; features?: string[] }
@@ -31,6 +31,11 @@ for (const [n, c] of cases.entries()) {
     console.log(`CRASH #${n} ${c.q}\n   ${(e as Error).stack?.split('\n').slice(0, 3).join(' | ')}`);
     bad += 1;
     continue;
+  }
+  // A missing budget is asked for with a typical one offered: take that one
+  // click, as the owner would, and judge the quote.
+  if (run.status === 'needs_input' && run.suggested_budget_jod && run.understanding.missing.join() === 'budget' && c.expect === 'build') {
+    run = await answerRun(run.id, String(run.suggested_budget_jod));
   }
   const u = run.understanding;
   const got = run.status === 'awaiting_approval' ? 'build' : u.refused ? 'refuse' : u.out_of_scope ? 'out' : 'ask';

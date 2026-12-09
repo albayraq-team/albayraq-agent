@@ -609,6 +609,17 @@ export function AgentStudio() {
         <div className="glass-card fade-up rounded-2xl border border-signal/40 p-5 space-y-3">
           <p className="text-sm font-semibold text-signal">{t.question}</p>
           <p dir="auto" className="text-ink">{ar ? run.question_ar : run.question_en}</p>
+          {run.suggested_budget_jod ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => startLive((onStep) => agentApi.answerStream(run.id, String(run.suggested_budget_jod), onStep))}
+              className="btn-glow inline-flex items-center gap-2 rounded-xl bg-signal px-4 py-2 text-sm font-semibold text-signal-ink disabled:opacity-40 cursor-pointer"
+            >
+              <Send className="size-4" />
+              {ar ? `استخدم الميزانية المعتادة: ${run.suggested_budget_jod} دينار` : `Use the typical budget: ${run.suggested_budget_jod} JD`}
+            </button>
+          ) : null}
           <div className="flex flex-wrap gap-2">
             {['30', '50', '80', '120', '200'].map((v) => (
               <button key={v} type="button" onClick={() => setAnswer(v)} className="rounded-full border border-white/12 px-3 py-1 text-xs text-muted hover:text-ink cursor-pointer">
